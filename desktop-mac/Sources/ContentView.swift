@@ -71,7 +71,7 @@ struct ContentView: View {
                 }
                 .searchable(text: $model.query, placement: .toolbar, prompt: "搜索全部剧集")
                 .onSubmit(of: .search) { model.search() }
-                .sheet(isPresented: Binding(get: { model.showComments && !model.showDetail }, set: { model.showComments = $0 })) {
+                .sheet(isPresented: $model.showComments) {
                     VStack(spacing: 0) {
                         HStack { Spacer(); Button("关闭") { model.showComments = false } }.padding(12)
                         CommentsPanel(model: model, comments: model.comments, thread: model.commentThread)
@@ -213,7 +213,6 @@ struct EpisodeView: View {
                     HStack(spacing: 12) {
                         Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
                         DanmakuControl(danmaku: model.danmaku)
-                        Button { model.showComments.toggle() } label: { Label("评论与剧评", systemImage: model.showComments ? "text.bubble.fill" : "text.bubble") }.disabled(model.episode == nil)
                         Menu("收藏") {
                             Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                             if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
@@ -226,11 +225,9 @@ struct EpisodeView: View {
                             ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
                         }.disabled(model.busy)
                     }.controlSize(.small)
-                    if model.showComments {
-                        CommentsPanel(model: model, comments: model.comments, thread: model.commentThread)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
-                    }
+                    CommentsPanel(model: model, comments: model.comments, thread: model.commentThread)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {

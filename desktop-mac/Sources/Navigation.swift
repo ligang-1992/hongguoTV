@@ -28,5 +28,5 @@ extension Model {
         if destination == "首页" { loadHome(); return }
         loadSection()
     }
-    func backToLibrary() { saveProgress(); player.pause(); showDetail = false; showComments = false }
+    func backToLibrary() { saveProgress(); player.pause(); showDetail = false }
 }
