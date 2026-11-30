@@ -20,6 +20,7 @@ private final class PlaybackWindow: NSWindow {
     private var observer: Any?
     private var monitor: Any?
     private var window: NSWindow?
+    var isOpen: Bool { window != nil }
     init(player: AVPlayer, model: Model? = nil) { self.player = player; self.model = model; super.init() }
     func show() {
         guard window == nil else { window?.makeKeyAndOrderFront(nil); return }
@@ -49,6 +50,7 @@ private final class PlaybackWindow: NSWindow {
                 if self.panelOpen || self.commentsOpen { self.panelOpen = false; self.commentsOpen = false; self.revealControls() } else { self.close() }; return nil
             }
             if event.type == .keyDown, self.window?.firstResponder is NSTextView { return event }
+            if event.type == .keyDown && [36, 76].contains(event.keyCode) { self.close(); return nil }
             if event.type == .keyDown && [123,124].contains(event.keyCode) { self.model?.skipPlayback(event.keyCode == 123 ? -10 : 10); self.revealControls(); return nil }
             if event.type == .keyDown && [125,126].contains(event.keyCode), self.model?.preview == true { self.model?.moveRecommendation(event.keyCode == 125 ? 1 : -1); self.revealControls(); return nil }
             if event.type == .keyDown && event.keyCode == 49 { self.togglePlayback(); return nil }
@@ -210,37 +212,51 @@ private struct FullscreenEpisodes: View {
 
 @MainActor final class AutoHidingPlayerView: AVPlayerView {
     private var fullscreenPlayback: FullscreenPlayback?
+    private var keyMonitor: Any?
     weak var model: Model?
-    private lazy var fullscreenButton: NSButton = {
-        let button = NSButton(title: "全屏", target: self, action: #selector(openFullscreen))
-        button.bezelStyle = .rounded
-        button.translatesAutoresizingMaskIntoConstraints = false
-        return button
-    }()
+    var fillsVideo = false
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         controlsStyle = .inline
         showsFullScreenToggleButton = false
-        videoGravity = .resizeAspectFill
-        addSubview(fullscreenButton)
-        NSLayoutConstraint.activate([fullscreenButton.topAnchor.constraint(equalTo: topAnchor, constant: 10), fullscreenButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)])
+        videoGravity = .resizeAspect
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-    func attach(_ player: AVPlayer) { self.player = player }
-    @objc private func openFullscreen() {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { removeKeyMonitor(); return }
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.window else { return event }
+            guard event.keyCode == 36 || event.keyCode == 76 else { return event }
+            if event.window?.firstResponder is NSTextView { return event }
+            guard self.model?.detail != nil || self.player?.currentItem != nil else { return event }
+            self.toggleFullscreen()
+            return nil
+        }
+    }
+    private func toggleFullscreen() {
+        if let model {
+            if model.fullscreenPlayback.isOpen { model.fullscreenPlayback.close() } else { model.fullscreenPlayback.show() }
+            return
+        }
         guard let player else { return }
-        if let model { model.fullscreenPlayback.show(); return }
         if fullscreenPlayback == nil { fullscreenPlayback = FullscreenPlayback(player: player) }
         fullscreenPlayback?.show()
     }
-    func detach() { fullscreenPlayback?.close(); fullscreenPlayback = nil; player = nil }
+    func attach(_ player: AVPlayer) { self.player = player; videoGravity = fillsVideo ? .resizeAspectFill : .resizeAspect }
+    private func removeKeyMonitor() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+    }
+    func detach() { removeKeyMonitor(); fullscreenPlayback?.close(); fullscreenPlayback = nil; player = nil }
 }
 struct NativePlayer: NSViewRepresentable {
     let player: AVPlayer
     var model: Model? = nil
+    var fillsVideo = false
     func makeNSView(context: Context) -> AutoHidingPlayerView {
-        let view = AutoHidingPlayerView(frame: .zero); view.attach(player); view.model = model; return view
+        let view = AutoHidingPlayerView(frame: .zero); view.fillsVideo = fillsVideo; view.attach(player); view.model = model; return view
     }
-    func updateNSView(_ view: AutoHidingPlayerView, context: Context) { view.attach(player); view.model = model }
+    func updateNSView(_ view: AutoHidingPlayerView, context: Context) { view.fillsVideo = fillsVideo; view.attach(player); view.model = model }
     static func dismantleNSView(_ view: AutoHidingPlayerView, coordinator: ()) { view.detach() }
 }

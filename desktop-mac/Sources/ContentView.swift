@@ -209,7 +209,7 @@ struct EpisodeView: View {
             }
             HStack(alignment: .top, spacing: 20) {
                 VStack(spacing: 12) {
-                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(12)
+                    NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8)
                     HStack(spacing: 12) {
                         Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
                         DanmakuControl(danmaku: model.danmaku)

@@ -61,8 +61,8 @@ struct HomeFeedView: View {
             }
             if let detail = model.detail, model.showDetail {
                 HStack(alignment: .top, spacing: 24) {
-                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.background(.black).cornerRadius(16)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8)
+                        .frame(maxWidth: .infinity)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             Text("首集试播").font(.caption.bold()).foregroundStyle(.orange)
@@ -83,7 +83,7 @@ struct HomeFeedView: View {
                                 Button { model.moveRecommendation(-1) } label: { Label("上一部", systemImage: "chevron.up") }
                                 Button { model.moveRecommendation(1) } label: { Label("下一部", systemImage: "chevron.down") }
                             }.disabled(model.busy)
-                            Text("↑ ↓ 切换作品\n空格播放 / 暂停\n← → 快退 / 快进 10 秒").font(.caption).foregroundStyle(.secondary)
+                            Text("↑ ↓ 切换作品\n空格播放 / 暂停\n← → 快退 / 快进 10 秒\n回车 切换全屏").font(.caption).foregroundStyle(.secondary)
                             Text("试播不写入观看历史；观看全集后开始记录进度。")
                                 .font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -123,7 +123,7 @@ struct MyAccountView: View {
                 Toggle("正式观看时自动播放下一集", isOn: $model.autoNext)
                     .onChange(of: model.autoNext) { UserDefaults.standard.set($0, forKey: "autoNext") }
                 Button("检查 Mac 更新") { model.navigate("更新"); model.updates.check() }
-                Text("hongguoMac · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "测试版")")
+                Text("果映TV · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "测试版")")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(32).frame(maxWidth: 900, alignment: .leading)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
