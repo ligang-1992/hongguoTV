@@ -207,29 +207,30 @@ struct EpisodeView: View {
                     Button("下一集") { model.play(episode + 1) }.disabled(model.busy || episode + 1 >= detail.episodes.count)
                 }
             }
-            HStack(alignment: .top, spacing: 20) {
-                VStack(spacing: 12) {
-                    NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8).layoutPriority(1)
-                    HStack(spacing: 12) {
-                        Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
-                        DanmakuControl(danmaku: model.danmaku)
-                        Menu("收藏") {
-                            Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
-                            if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
-                        }
-                        Spacer(minLength: 0)
-                        Menu("\(model.speed, specifier: "%g")×") {
-                            ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed) } }
-                        }
-                        Menu("\(String(model.quality))P") {
-                            ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
-                        }.disabled(model.busy)
-                    }.controlSize(.small)
-                    CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
-                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            ScrollViewReader { proxy in
                 ScrollView {
+                    HStack(alignment: .top, spacing: 20) {
+                    VStack(spacing: 12) {
+                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8)
+                        HStack(spacing: 12) {
+                            Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
+                            DanmakuControl(danmaku: model.danmaku)
+                            Menu("收藏") {
+                                Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
+                                if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
+                            }
+                            Spacer(minLength: 0)
+                            Menu("\(model.speed, specifier: "%g")×") {
+                                ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed) } }
+                            }
+                            Menu("\(String(model.quality))P") {
+                                ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
+                            }.disabled(model.busy)
+                        }.controlSize(.small)
+                        CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true, embedded: true)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
+                    }.frame(maxWidth: .infinity, alignment: .top)
                     VStack(alignment: .leading, spacing: 16) {
                         Text(detail.series.description).foregroundStyle(.secondary).textSelection(.enabled)
                         HStack {
@@ -247,26 +248,29 @@ struct EpisodeView: View {
                         }
                         if !model.related.isEmpty {
                             Text("相关作品").font(.headline).padding(.top, 4)
-                            ScrollView(.horizontal) {
-                                HStack(spacing: 12) {
-                                    ForEach(model.related) { work in
-                                        Button { if work.upcoming { model.reserve(work) } else { model.open(work.series) } } label: {
-                                            VStack(alignment: .leading, spacing: 6) {
-                                                AsyncImage(url: URL(string: work.series.cover)) { image in image.resizable().scaledToFill() }
-                                                    placeholder: { Rectangle().fill(.gray.opacity(0.18)).overlay(Image(systemName: "film")) }
-                                                    .frame(width: 150, height: 200).clipped().cornerRadius(10)
-                                                Text(work.series.title).font(.headline).lineLimit(2).frame(height: 40, alignment: .topLeading)
-                                                Text(work.upcoming ? "待上线 · 预约" : work.season).font(.caption).foregroundStyle(.secondary)
-                                            }.frame(width: 150, alignment: .leading)
-                                        }.buttonStyle(.plain).padding(4)
-                                        .disabled(model.busy || (work.upcoming && model.account?.loggedIn != true))
-                                    }
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 18) {
+                                ForEach(model.related) { work in
+                                    Button { if work.upcoming { model.reserve(work) } else { model.open(work.series) } } label: {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit).frame(maxWidth: .infinity)
+                                                .overlay {
+                                                    AsyncImage(url: URL(string: work.series.cover)) { image in image.resizable().scaledToFill() }
+                                                        placeholder: { Rectangle().fill(.gray.opacity(0.18)).overlay(Image(systemName: "film")) }
+                                                }
+                                                .clipped().cornerRadius(10)
+                                            Text(work.series.title).font(.headline).lineLimit(2).frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
+                                            Text(work.upcoming ? "待上线 · 预约" : work.season).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).padding(.bottom, 2)
+                                    }.buttonStyle(.plain)
+                                    .disabled(model.busy || (work.upcoming && model.account?.loggedIn != true))
                                 }
                             }
                         } else if !model.relatedMessage.isEmpty { Text(model.relatedMessage).font(.caption).foregroundStyle(.secondary) }
-                    }.padding(.trailing, 12)
-                }.frame(width: 258).frame(maxHeight: .infinity, alignment: .top)
-            }.frame(maxHeight: .infinity, alignment: .top)
+                    }.frame(width: 258, alignment: .topLeading)
+                }.padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .top).id("episodeTop")
+                }.frame(maxHeight: .infinity)
+                .onAppear { DispatchQueue.main.async { proxy.scrollTo("episodeTop", anchor: .top) } }
+            }
         }.padding(24)
     }
 }
