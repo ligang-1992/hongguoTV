@@ -235,10 +235,10 @@ struct EpisodeView: View {
                             Spacer()
                             Toggle("自动下一集", isOn: $model.autoNext).controlSize(.small).onChange(of: model.autoNext) { UserDefaults.standard.set($0, forKey: "autoNext") }
                         }
-                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 6), count: 7), spacing: 6) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 6), count: 7), spacing: 8) {
                             ForEach(detail.episodes.indices, id: \.self) { index in
                                 Button { model.play(index) } label: {
-                                    Text("\(index + 1)").font(.system(size: 16)).frame(width: 40, height: 26)
+                                    Text("\(index + 1)").font(.body).frame(width: 34, height: 22)
                                 }.buttonStyle(.bordered)
                                     .tint(model.episode == index ? .orange : .gray).disabled(model.busy)
                             }
