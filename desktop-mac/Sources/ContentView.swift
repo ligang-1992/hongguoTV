@@ -209,7 +209,7 @@ struct EpisodeView: View {
             }
             HStack(alignment: .top, spacing: 20) {
                 VStack(spacing: 12) {
-                    NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8)
+                    NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8).layoutPriority(1)
                     HStack(spacing: 12) {
                         Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
                         DanmakuControl(danmaku: model.danmaku)
@@ -225,7 +225,7 @@ struct EpisodeView: View {
                             ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
                         }.disabled(model.busy)
                     }.controlSize(.small)
-                    CommentsPanel(model: model, comments: model.comments, thread: model.commentThread)
+                    CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

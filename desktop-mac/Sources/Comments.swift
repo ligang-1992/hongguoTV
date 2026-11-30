@@ -77,15 +77,18 @@ struct CommentsPanel: View {
     @State private var order = "原顺序"
     @State private var filter = ""
     @State private var copied = false
+    var compact = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: compact ? 10 : 16) {
             HStack {
-                Text("评论与剧评").font(.title2.bold())
+                Text("评论与剧评").font(compact ? .headline : .title2.bold())
                 Spacer()
                 Button { model.loadComments(force: true) } label: { Image(systemName: "arrow.clockwise") }.help("刷新评论").disabled(loading)
             }
-            Text(model.detail?.series.title ?? "").font(.headline).lineLimit(2)
-            Text("第 \((model.episode ?? 0) + 1) 集").font(.caption).foregroundStyle(.secondary)
+            if !compact {
+                Text(model.detail?.series.title ?? "").font(.headline).lineLimit(2)
+                Text("第 \((model.episode ?? 0) + 1) 集").font(.caption).foregroundStyle(.secondary)
+            }
             Picker("内容", selection: $tab) { Text("本集评论").tag("本集评论"); Text("整剧剧评").tag("整剧剧评") }.pickerStyle(.segmented)
             if !loaded && loading { ProgressView("正在读取评论…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if !loaded, let error {
@@ -138,7 +141,7 @@ struct CommentsPanel: View {
                     }.font(.caption)
                 }
             } else { Text("选择集数后可查看评论").foregroundStyle(.secondary); Spacer() }
-        }.padding(20).frame(minWidth: 320).task(id: model.commentKey) { copied = false; filter = ""; model.loadComments() }
+        }.padding(compact ? 14 : 20).frame(minWidth: 320).task(id: model.commentKey) { copied = false; filter = ""; model.loadComments() }
     }
     private var officialURL: String {
         guard let detail = model.detail, let episode = model.episode, detail.episodes.indices.contains(episode) else { return "" }
