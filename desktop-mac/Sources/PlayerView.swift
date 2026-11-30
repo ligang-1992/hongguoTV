@@ -221,7 +221,7 @@ private struct FullscreenEpisodes: View {
         super.init(frame: frameRect)
         controlsStyle = .inline
         showsFullScreenToggleButton = false
-        videoGravity = .resizeAspect
+        videoGravity = .resizeAspectFill
         addSubview(fullscreenButton)
         NSLayoutConstraint.activate([fullscreenButton.topAnchor.constraint(equalTo: topAnchor, constant: 10), fullscreenButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)])
     }
