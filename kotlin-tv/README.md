@@ -1,10 +1,10 @@
-# 果映 TV 原生客户端
+# 果映TV 原生客户端
 
 工程：Kotlin + Android View + Media3。最低 Android 6.0 / API 23；compileSdk、targetSdk 为 36。安装标识 `io.github.tsukiyo_zero.guoyingtv`，与旧原生包 `com.hongguotv.nativeapp`、React Native 包 `com.hongguotv` 的数据独立。Kotlin namespace 暂保留旧命名，Manifest 使用完整 Activity 类名，真正安装标识以 APK 的 applicationId 为准。
 
-当前正式版本为果映 TV 0.1.41 / versionCode 82，使用新包名。旧包名的 0.1.41 / 48 保留历史发布记录；新包需单独安装，不能覆盖旧包名；本机数据与登录态不自动迁移。备份恢复底层代码仍在，但当前设置页未接入入口，尚不能提供完整的图形迁移流程；重新登录后可获取账户内容。本机记录与账户内容不同，不能据此宣称本机记录已迁移。保持原签名与 Android 6 v1。
+当前正式版本为果映TV 0.1.41 / versionCode 82，使用新包名。旧包名的 0.1.41 / 48 保留历史发布记录；新包需单独安装，不能覆盖旧包名；本机数据与登录态不自动迁移。备份恢复底层代码仍在，但当前设置页未接入入口，尚不能提供完整的图形迁移流程；重新登录后可获取账户内容。本机记录与账户内容不同，不能据此宣称本机记录已迁移。保持原签名与 Android 6 v1。
 
-桌面图标与应用内标识采用 C3 蓝紫渐变果实银幕图，TV 启动器提供「果映 TV」横幅。主图与生成提示词见 [品牌资源](artwork/README.md)；多密度桌面图标覆盖 Android 6+，本轮使用完整位图，不依赖透明拆层或自适应前景。
+桌面图标与应用内标识采用 C3 蓝紫渐变果实银幕图，TV 启动器提供「果映TV」横幅。主图与生成提示词见 [品牌资源](artwork/README.md)；多密度桌面图标覆盖 Android 6+，本轮使用完整位图，不依赖透明拆层或自适应前景。
 
 功能介绍见 [项目主页](../README.md)，工作约定见 [开发流程](../CONTRIBUTING.md)。
 
@@ -96,12 +96,12 @@
 
 Release 构建读取 `kotlin-tv/keystore.properties`（已忽略）或对应环境变量：
 
-| 本地配置字段 | 环境变量 |
-| --- | --- |
-| storeFile | HONGGUOTV_KEYSTORE |
+| 本地配置字段  | 环境变量                 |
+| ------------- | ------------------------ |
+| storeFile     | HONGGUOTV_KEYSTORE       |
 | storePassword | HONGGUOTV_STORE_PASSWORD |
-| keyAlias | HONGGUOTV_KEY_ALIAS |
-| keyPassword | HONGGUOTV_KEY_PASSWORD |
+| keyAlias      | HONGGUOTV_KEY_ALIAS      |
+| keyPassword   | HONGGUOTV_KEY_PASSWORD   |
 
 `storeFile` 建议填写已有密钥的绝对路径。默认 assembleDebug 使用本机 Debug 签名；交付测试包另用原签名签署并核验，不能只根据文件名判断签名。
 
@@ -121,7 +121,7 @@ python3 scripts/release-tv.py --publish
 
 `./scripts/build-kotlin.sh` 只做本地 Release 构建和配套清单生成，不发布。它按实际版本写入 `outputs/releases/<tag>/`；调试期间优先使用 assembleDebug，避免用相同版本覆盖本地保存的正式包目录。完整配置与故障恢复见 [AUTO_UPDATES.md](AUTO_UPDATES.md)。
 
-果映 TV 优先从 GitCode 检查新版。手动检查如未找到适用于当前电视的更高版本，会继续查看 GitHub 正式发行版及已配置镜像，下载校验后由系统确认安装。GitHub/GitCode Release 也可手动下载；本地测试包没有上传正式渠道，不会被应用内更新获取。
+果映TV优先从 GitCode 检查新版。手动检查如未找到适用于当前电视的更高版本，会继续查看 GitHub 正式发行版及已配置镜像，下载校验后由系统确认安装。GitHub/GitCode Release 也可手动下载；本地测试包没有上传正式渠道，不会被应用内更新获取。
 
 ## 验证边界
 

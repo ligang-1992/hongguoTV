@@ -1,16 +1,16 @@
-# 果映 TV · hongguoTV
+# 果映TV · hongguoTV
 
-非官方红果短剧客户端，主要维护 Android TV 版，同时提供原生 Mac 客户端 hongguoMac。
+非官方红果短剧客户端，主要维护 Android TV 版，同时提供原生 Mac 客户端果映TV。
 
 Android TV 使用 `kotlin-tv/` 中的 Kotlin 原生客户端，支持 **Android 6.0 及以上**。安装一个 APK 即可使用，无需部署 Node 或 Docker。Mac 客户端独立构建、独立更新。
 
 ## 当前版本与开发状态
 
-| 内容 | 状态 |
-| --- | --- |
+| 内容             | 状态                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------- |
 | 已发布 TV 正式版 | **0.1.41（versionCode 82）**，标签 `kotlin-v0.1.41`，包名 `io.github.tsukiyo_zero.guoyingtv` |
-| 当前分支新增内容 | 显示名称「果映 TV」、新包名、C3 图标与 TV 横幅、遥控器三栏搜索；已实现并完成自动检查 |
-| 稳定分支 | `main`；功能合并、生成测试包和发布 Release 是不同步骤 |
+| 当前分支新增内容 | 显示名称「果映TV」、新包名、C3 图标与 TV 横幅、遥控器三栏搜索；已实现并完成自动检查            |
+| 稳定分支         | `main`；功能合并、生成测试包和发布 Release 是不同步骤                                        |
 
 下方功能介绍以当前分支实现为准。公开 Release 附件仍是已发布版本，不会因本地代码修改自动更新。
 
@@ -22,13 +22,13 @@ Android TV 使用 `kotlin-tv/` 中的 Kotlin 原生客户端，支持 **Android 
 
 手动检查时，如果主源未返回适用于当前电视的更高版本，会继续检查同仓库的 GitHub 正式发行版和已配置镜像。状态分别提示检查、下载校验和安装进度。
 
-### 旧红果 TV 与新果映 TV
+### 旧红果 TV 与新果映TV
 
-果映 TV 使用新安装标识 `io.github.tsukiyo_zero.guoyingtv`，与旧原生版 `com.hongguotv.nativeapp` 独立，可同时安装。**首次迁移到新包名需单独下载安装，不能通过旧 App 的覆盖更新完成**。当前正式版使用新包名；本地调试包不进入在线更新渠道。
+果映TV使用新安装标识 `io.github.tsukiyo_zero.guoyingtv`，与旧原生版 `com.hongguotv.nativeapp` 独立，可同时安装。**首次迁移到新包名需单独下载安装，不能通过旧 App 的覆盖更新完成**。当前正式版使用新包名；本地调试包不进入在线更新渠道。
 
-本机数据和登录态不会自动迁移，平台账号需重新登录。底层保留了片单备份/恢复实现，但当前设置页没有接入入口，不能把它作为现成的用户迁移步骤；迁移入口需后续补齐并验证。以后果映 TV 的同包名版本继续使用原签名覆盖更新，保留其本机数据。
+本机数据和登录态不会自动迁移，平台账号需重新登录。底层保留了片单备份/恢复实现，但当前设置页没有接入入口，不能把它作为现成的用户迁移步骤；迁移入口需后续补齐并验证。以后果映TV的同包名版本继续使用原签名覆盖更新，保留其本机数据。
 
-仓库名仍为 hongguoTV，Mac 客户端名仍为 hongguoMac。果映 TV 关于页注明项目、作者和非官方身份；图标与横幅来源见 [品牌资源](kotlin-tv/artwork/README.md)。
+仓库名仍为 hongguoTV，Mac 客户端统一显示名为果映TV（应用标识仍为 com.hongguotv.mac）。果映TV关于页注明项目、作者和非官方身份；图标与横幅来源见 [品牌资源](kotlin-tv/artwork/README.md)。
 
 [构建说明](kotlin-tv/README.md) · [在线更新与发布](kotlin-tv/AUTO_UPDATES.md) · [开发流程](CONTRIBUTING.md)
 
@@ -84,9 +84,9 @@ Android TV 使用 `kotlin-tv/` 中的 Kotlin 原生客户端，支持 **Android 
 
 ## TV 品牌与界面预览
 
-当前分支采用 C3 蓝紫渐变图标与「果映 TV」横幅。下面是已接入安装包的品牌资源，**不是运行界面截图**：
+当前分支采用 C3 蓝紫渐变图标与「果映TV」横幅。下面是已接入安装包的品牌资源，**不是运行界面截图**：
 
-![果映 TV 横幅](kotlin-tv/app/src/main/res/drawable-xhdpi/tv_banner.png)
+![果映TV横幅](kotlin-tv/app/src/main/res/drawable-xhdpi/tv_banner.png)
 
 <details>
 <summary>查看旧版实机截图（更名前，部分布局已调整）</summary>
@@ -173,16 +173,16 @@ Android TV 使用 `kotlin-tv/` 中的 Kotlin 原生客户端，支持 **Android 
 
 </details>
 
-## Mac 客户端 hongguoMac
+## Mac 客户端果映TV
 
-支持 **Apple Silicon（M 系列芯片）、macOS 13 及以上**。解压 ZIP，将 `hongguoMac.app` 拖入「应用程序」即可使用，自带运行环境，无需另外安装 Java。
+支持 **Apple Silicon（M 系列芯片）、macOS 13 及以上**。解压 ZIP，将 `果映TV.app` 拖入「应用程序」即可使用，自带运行环境，无需另外安装 Java。
 
 [Mac 固定发布入口](https://gitcode.com/tsukiyo-zero/hongguoTV/releases/mac-stable) · [Mac 构建、更新与使用说明](desktop-mac/README.md)
 
 - 首页推荐、漫剧和真人剧试播，支持切换作品、换批与下一部首集预加载。
 - 搜索、分类找剧、排行榜、相关作品与前后季浏览。
 - 红果扫码登录、账户收藏、观看历史、预约和正式观看进度同步；另有本机收藏与历史。
-- 全屏播放、选集、清晰度、倍速、自动下一集及断点续播；全屏控制栏空闲后隐藏。
+- 全屏播放、选集、清晰度、倍速、自动下一集及断点续播；播放界面按回车进入或退出全屏；全屏控制栏空闲后隐藏。
 - 上下方向键切换试播作品，空格播放或暂停，左右方向键快退或快进 10 秒。
 - 本集评论支持下滑连续加载与手动加载更多；整剧剧评提供官网公开节选。支持筛选、排序、复制及打开官方页面。
 

@@ -275,7 +275,7 @@ class AppUpdateRepository internal constructor(private val http: OkHttpClient) :
             runCatching { JSONObject(metadata).optString("packageName") }.getOrDefault("") ==
                 "com.hongguotv.nativeapp"
         )
-            throw IOException("当前发行版仍为旧包名，果映 TV 新包名正式更新尚未发布")
+            throw IOException("当前发行版仍为旧包名，果映TV 新包名正式更新尚未发布")
         return try {
             AppUpdate.parse(metadata).copy(releasesBase = releasesBase).also {
                 if (expectedTag != null) require(it.tag == expectedTag) { "清单标签不匹配" }

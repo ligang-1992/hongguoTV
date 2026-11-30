@@ -136,7 +136,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(notes.count('修复找剧返回'),1);self.assertIn('新增联想',notes);self.assertNotIn('调整工具',notes)
 
     def test_package_transition_notes_require_separate_install(self):
-        with patch.object(m,'git',return_value='feat: 果映 TV 遥控器搜索与新包名'):
+        with patch.object(m,'git',return_value='feat: 果映TV 遥控器搜索与新包名'):
             notes=m.notes_for(dict(version='0.1.8',baselineTag='kotlin-v0.1.7',base='a'*40,previousPackage='com.hongguotv.nativeapp'))
             self.assertIn('需单独安装',notes);self.assertIn('不自动迁移',notes)
             self.assertNotIn('可覆盖更新并保留数据',notes)
