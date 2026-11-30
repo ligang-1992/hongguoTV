@@ -235,7 +235,7 @@ struct EpisodeView: View {
                             Spacer()
                             Toggle("自动下一集", isOn: $model.autoNext).controlSize(.small).onChange(of: model.autoNext) { UserDefaults.standard.set($0, forKey: "autoNext") }
                         }
-                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 6), count: 7), spacing: 8) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 6), count: 5), spacing: 8) {
                             ForEach(detail.episodes.indices, id: \.self) { index in
                                 Button { model.play(index) } label: {
                                     Text("\(index + 1)").font(.body).frame(width: 34, height: 22)
@@ -263,7 +263,7 @@ struct EpisodeView: View {
                             }
                         } else if !model.relatedMessage.isEmpty { Text(model.relatedMessage).font(.caption).foregroundStyle(.secondary) }
                     }
-                }.frame(width: 340).frame(maxHeight: .infinity, alignment: .top)
+                }.frame(width: 258).frame(maxHeight: .infinity, alignment: .top)
             }.frame(maxHeight: .infinity, alignment: .top)
         }.padding(24)
     }
