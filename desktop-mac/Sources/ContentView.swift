@@ -262,7 +262,7 @@ struct EpisodeView: View {
                                 }
                             }
                         } else if !model.relatedMessage.isEmpty { Text(model.relatedMessage).font(.caption).foregroundStyle(.secondary) }
-                    }
+                    }.padding(.trailing, 12)
                 }.frame(width: 258).frame(maxHeight: .infinity, alignment: .top)
             }.frame(maxHeight: .infinity, alignment: .top)
         }.padding(24)
