@@ -102,7 +102,7 @@ class Publisher:
         self.platform, self.token, self.tag, self.notes = platform, token, tag, notes
         self.base = ('https://api.github.com/repos/' if platform == 'github' else
                      'https://api.gitcode.com/api/v5/repos/') + REPO
-        self.title = '果映 TV v' + tag.removeprefix('kotlin-v')
+        self.title = '果映TV v' + tag.removeprefix('kotlin-v')
 
     def api(self, path, method='GET', value=None, missing=False):
         url = self.base + path
