@@ -7,7 +7,7 @@ JDK="${JAVA_HOME:-$(/usr/libexec/java_home -v 17)}"
 export JAVA_HOME="$JDK"
 GRADLE="${HONGGUOTV_GRADLE:-gradle}"
 DEST="$ROOT/outputs/mac"
-APP="$DEST/hongguoMac.app"
+APP="$DEST/果映TV.app"
 "$GRADLE" -p "$ROOT/desktop-mac" :desktop:installDist --console=plain
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/lib"
 find "$APP/Contents/Resources/lib" -maxdepth 1 -name '*.jar' -delete
@@ -25,7 +25,7 @@ cp "$ROOT/kotlin-tv/NOTICE.md" "$APP/Contents/Resources/NOTICE.md"
 codesign --force --deep --sign - "$APP"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")
-ARCHIVE="$DEST/hongguoMac-$(uname -m)-$VERSION-build$BUILD-test.zip"
+ARCHIVE="$DEST/果映TV-$(uname -m)-$VERSION-build$BUILD-test.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ARCHIVE"
 python3 "$ROOT/scripts/prepare-mac-release.py" --app "$APP" --zip "$ARCHIVE"
 echo "$APP"

@@ -901,7 +901,7 @@ class MainActivity : Activity() {
             lp(dp(28), dp(28)).apply { rightMargin = dp(9) },
         )
         brand.addView(
-            text("果映 TV", if (widthDp() < 800) 17f else 22f).apply {
+            text("果映TV", if (widthDp() < 800) 17f else 22f).apply {
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             }
         )
@@ -2387,8 +2387,8 @@ class MainActivity : Activity() {
                     lateinit var updates: TextView
                     updates = setting("版本与更新  ·  ${BuildConfig.VERSION_NAME}") { updater.show(updates) }
                     lateinit var about: TextView
-                    about = setting("关于果映 TV") {
-                        tvTools.info("关于果映 TV", "hongguoTV · 非官方客户端\n作者：tsukiyo-zero\n版本：${BuildConfig.VERSION_NAME}\n项目：https://github.com/tsukiyo-zero/hongguoTV\n\n本应用与红果官方无隶属关系。", about)
+                    about = setting("关于果映TV") {
+                        tvTools.info("关于果映TV", "hongguoTV · 非官方客户端\n作者：tsukiyo-zero\n版本：${BuildConfig.VERSION_NAME}\n项目：https://github.com/tsukiyo-zero/hongguoTV\n\n本应用与红果官方无隶属关系。", about)
                     }
                     lateinit var license: TextView
                     license = setting("开源许可") {

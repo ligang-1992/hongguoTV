@@ -9,7 +9,7 @@
 伴机包（GuoyingRelay dmg/msi）当前由 `.github/workflows/relay-build.yml` 构建并上传为 Actions artifact，存在三个问题：
 
 1. CI 不发布：artifact 只存在于 Actions 运行页，且有 90 天有效期，过期自动删除
-2. 沉没风险：果映 TV 持续发版占据 Latest，伴机包若挂在某次 release 附件会随翻页沉入过往 release
+2. 沉没风险：果映TV 持续发版占据 Latest，伴机包若挂在某次 release 附件会随翻页沉入过往 release
 3. 无固化入口：relay/README.md 自述「制品目前由本仓库 Actions 构建页产出，尚未挂正式 Release」，普通用户拿不到稳定下载地址
 
 ## 目标
