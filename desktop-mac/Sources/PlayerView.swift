@@ -50,7 +50,13 @@ private final class PlaybackWindow: NSWindow {
             }
             if event.type == .keyDown, self.window?.firstResponder is NSTextView { return event }
             if event.type == .keyDown && [123,124].contains(event.keyCode) { self.model?.skipPlayback(event.keyCode == 123 ? -10 : 10); self.revealControls(); return nil }
-            if event.type == .keyDown && [125,126].contains(event.keyCode), self.model?.preview == true { self.model?.moveRecommendation(event.keyCode == 125 ? 1 : -1); self.revealControls(); return nil }
+            if event.type == .keyDown && [125,126].contains(event.keyCode) {
+                if self.panelOpen || self.commentsOpen { return event }
+                if self.model?.preview == true { self.model?.moveRecommendation(event.keyCode == 125 ? 1 : -1) }
+                else { self.model?.skipEpisode(event.keyCode == 125 ? 1 : -1) }
+                self.revealControls()
+                return nil
+            }
             if event.type == .keyDown && event.keyCode == 49 { self.togglePlayback(); return nil }
             self.revealControls()
             return event
