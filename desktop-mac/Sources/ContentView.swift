@@ -80,7 +80,7 @@ struct ContentView: View {
         }.task {
             while model.busy && !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
             if !Task.isCancelled && model.navigation == "搜索" && model.rows.isEmpty { model.navigate("首页") }
-        }.frame(minWidth: 1000, minHeight: 720).tint(.orange).preferredColorScheme(.dark)
+        }.frame(minWidth: 1000, minHeight: 720).tint(.orange).preferredColorScheme(model.preferredScheme)
     }
     private var libraryView: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -229,7 +229,7 @@ struct EpisodeView: View {
                         }.controlSize(.small)
                         CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true, embedded: true)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.05)))
                     }.frame(maxWidth: .infinity, alignment: .top)
                     VStack(alignment: .leading, spacing: 16) {
                         Text(detail.series.description).foregroundStyle(.secondary).textSelection(.enabled)

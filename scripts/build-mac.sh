@@ -15,7 +15,7 @@ cp "$ROOT/desktop-mac/backend/build/install/desktop/lib/"*.jar "$APP/Contents/Re
 if [ ! -x "$APP/Contents/Resources/runtime/bin/java" ]; then
     "$JDK/bin/jlink" --add-modules java.se,jdk.httpserver,jdk.crypto.ec --strip-debug --no-header-files --no-man-pages --output "$APP/Contents/Resources/runtime"
 fi
-swiftc -parse-as-library -O -target "$(uname -m)-apple-macosx13.0" \
+swiftc -disable-sandbox -parse-as-library -O -target "$(uname -m)-apple-macosx13.0" \
     "$ROOT/desktop-mac/Sources/"*.swift -o "$APP/Contents/MacOS/hongguoMac"
 cp "$ROOT/desktop-mac/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$ROOT/desktop-mac/Info.plist" "$APP/Contents/Info.plist"

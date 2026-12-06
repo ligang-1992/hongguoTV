@@ -110,7 +110,7 @@ struct CommentsPanel: View {
                                 .onExitCommand { editingFilter = false }
                             Button("完成") { editingFilter = false }.controlSize(.small)
                         }.padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.08)))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
                             .onAppear { filterFocused = true }
                     } else {
                         Button { editingFilter = true } label: {
@@ -120,7 +120,7 @@ struct CommentsPanel: View {
                                 Spacer(minLength: 0)
                             }.foregroundStyle(filter.isEmpty ? .secondary : .primary)
                             .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.05)))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
                             .contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }

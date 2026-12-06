@@ -61,6 +61,17 @@ import AVKit
     @Published var speed: Float = UserDefaults.standard.object(forKey: "playbackSpeed") as? Float ?? 1
     @Published var quality: Int = UserDefaults.standard.object(forKey: "playbackQuality") as? Int ?? 1080
     @Published var autoNext = UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true
+    // 外观偏好：system 跟随系统、dark 深色、light 浅色，默认深色保持原有观感
+    @Published var appearance: String = UserDefaults.standard.string(forKey: "appearance") ?? "dark" {
+        didSet { UserDefaults.standard.set(appearance, forKey: "appearance") }
+    }
+    var preferredScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil // nil 表示跟随系统
+        }
+    }
     @Published var actualQuality = ""
     private var activeSeries: Series?
     private var activeEpisodeID: String?

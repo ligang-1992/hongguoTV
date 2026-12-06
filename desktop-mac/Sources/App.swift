@@ -23,6 +23,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     Button("快退 10 秒") { model.skipPlayback(-10) }.keyboardShortcut(.leftArrow, modifiers: []).disabled(!model.showDetail)
                     Button("快进 10 秒") { model.skipPlayback(10) }.keyboardShortcut(.rightArrow, modifiers: []).disabled(!model.showDetail)
                 }
+                CommandMenu("外观") {
+                    Button(model.appearance == "system" ? "✓ 跟随系统" : "跟随系统") { model.appearance = "system" }
+                    Button(model.appearance == "dark" ? "✓ 深色" : "深色") { model.appearance = "dark" }
+                    Button(model.appearance == "light" ? "✓ 浅色" : "浅色") { model.appearance = "light" }
+                }
             }
     }
     init() {
