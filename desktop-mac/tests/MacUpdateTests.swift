@@ -7,6 +7,8 @@ import Foundation
         try manifest(valid).validate()
         var renamed = valid; renamed["fileName"] = "hongguoMac-arm64-0.2.3-test.zip"
         try manifest(renamed).validate()
+        var rebranded = valid; rebranded["fileName"] = "果映TV-arm64-0.3.2-test.zip"
+        try manifest(rebranded).validate()
         for (key, value): (String, Any) in [("schema", 2), ("bundleID", "com.hongguotv.nativeapp"), ("build", 0), ("fileName", "../bad.zip"), ("architecture", "x86_64"), ("size", 400 * 1024 * 1024), ("sha256", "invalid")] {
             var invalid = valid; invalid[key] = value
             do { try manifest(invalid).validate(); fatalError("Accepted invalid update: \(key)") } catch { }

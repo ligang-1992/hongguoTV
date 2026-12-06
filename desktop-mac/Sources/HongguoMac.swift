@@ -61,6 +61,17 @@ import AVKit
     @Published var speed: Float = UserDefaults.standard.object(forKey: "playbackSpeed") as? Float ?? 1
     @Published var quality: Int = UserDefaults.standard.object(forKey: "playbackQuality") as? Int ?? 1080
     @Published var autoNext = UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true
+    // 外观偏好：system 跟随系统、dark 深色、light 浅色，默认深色保持原有观感
+    @Published var appearance: String = UserDefaults.standard.string(forKey: "appearance") ?? "dark" {
+        didSet { UserDefaults.standard.set(appearance, forKey: "appearance") }
+    }
+    var preferredScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil // nil 表示跟随系统
+        }
+    }
     @Published var actualQuality = ""
     private var activeSeries: Series?
     private var activeEpisodeID: String?
@@ -259,6 +270,20 @@ import AVKit
         if catalogRows.indices.contains(index + delta) { open(catalogRows[index + delta], trial: true) }
         else if delta > 0 && section == "首页" && catalogMore { loadHome(more: true) }
         else { message = "当前批次已到边界，可以换一批" }
+    }
+    /// 全屏快捷键切集；试播态不走这里，由上下键切换相关作品。
+    func skipEpisode(_ delta: Int) {
+        guard !preview, let detail, let index = episode else { return }
+        let target = index + delta
+        guard detail.episodes.indices.contains(target) else {
+            message = delta < 0 ? "已经是第 1 集" : "已经是最后一集"
+            return
+        }
+        guard !busy else {
+            message = "正在准备播放，请稍候再切集"
+            return
+        }
+        play(target)
     }
     var resumeLabel: String {
         if let cloudResume { return "继续账号第 \(cloudResume.0 + 1) 集" }

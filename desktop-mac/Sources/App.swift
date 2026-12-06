@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = Model()
     var body: some Scene {
-        Window("hongguoMac", id: "main") { ContentView(model: model)
+        Window("果映TV", id: "main") { ContentView(model: model)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.shutdown() }
         }
             .defaultSize(width: 1200, height: 820)
@@ -22,6 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     Button("下一部") { model.moveRecommendation(1) }.keyboardShortcut(.downArrow, modifiers: []).disabled(!model.preview || model.busy)
                     Button("快退 10 秒") { model.skipPlayback(-10) }.keyboardShortcut(.leftArrow, modifiers: []).disabled(!model.showDetail)
                     Button("快进 10 秒") { model.skipPlayback(10) }.keyboardShortcut(.rightArrow, modifiers: []).disabled(!model.showDetail)
+                }
+                CommandMenu("外观") {
+                    Button(model.appearance == "system" ? "✓ 跟随系统" : "跟随系统") { model.appearance = "system" }
+                    Button(model.appearance == "dark" ? "✓ 深色" : "深色") { model.appearance = "dark" }
+                    Button(model.appearance == "light" ? "✓ 浅色" : "浅色") { model.appearance = "light" }
                 }
             }
     }
