@@ -211,7 +211,13 @@ struct EpisodeView: View {
                 ScrollView {
                     HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 12) {
-                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8)
+                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+                            .aspectRatio(model.videoAspectRatio, contentMode: .fit)
+                            .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
+                            .frame(maxWidth: .infinity)
+                            .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
+                            .cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                         HStack(spacing: 12) {
                             Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
                             DanmakuControl(danmaku: model.danmaku)

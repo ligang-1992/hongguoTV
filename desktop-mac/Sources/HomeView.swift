@@ -61,8 +61,13 @@ struct HomeFeedView: View {
             }
             if let detail = model.detail, model.showDetail {
                 HStack(alignment: .top, spacing: 24) {
-                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8)
+                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+                        .aspectRatio(model.videoAspectRatio, contentMode: .fit)
+                        .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                         .frame(maxWidth: .infinity)
+                        .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
+                        .cornerRadius(12)
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             Text("首集试播").font(.caption.bold()).foregroundStyle(.orange)
