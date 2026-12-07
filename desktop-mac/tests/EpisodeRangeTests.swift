@@ -33,6 +33,16 @@ import Foundation
         assert(EpisodeRange.hasNext(1, count: 80), "第 2 组可下一组")
         print("翻页边界: PASS")
 
+        // 网格格数：分页时各组固定一页，末组补空位以避免翻组时高度跳动
+        assert(EpisodeRange.cellCount(0, count: 10) == 10, "只有一组时按实际集数排版")
+        assert(EpisodeRange.cellCount(0, count: 30) == 30, "刚好 30 集不分页")
+        assert(EpisodeRange.cellCount(0, count: 80) == 30, "首组占满一页")
+        assert(EpisodeRange.cellCount(2, count: 80) == 30, "末组补齐到一页")
+        assert(EpisodeRange.cellCount(2, count: 61) == 30, "末组只 1 集也保持一页高度")
+        assert(EpisodeRange.cellCount(0, count: 0) == 0, "空选集无格数")
+        assert(EpisodeRange.cellCount(9, count: 80) == 30, "越界组号仍按一页排版")
+        print("网格格数固定: PASS")
+
         // 非法输入夹紧，不产生崩溃或负区间
         assert(EpisodeRange.page(of: -5) == 0, "负下标归入第 1 组")
         assert(EpisodeRange.start(-3) == 0, "负组号归零")

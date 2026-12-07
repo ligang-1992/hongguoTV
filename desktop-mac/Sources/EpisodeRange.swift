@@ -24,6 +24,13 @@ enum EpisodeRange {
     /// 形如「第 1—30 集」，末组显示真实范围。
     static func label(_ page: Int, count: Int) -> String { "第 \(start(page) + 1)—\(end(page, count: count)) 集" }
 
+    /// 选集网格需要排布的格数：可分页时固定为一整页，末组补空位，
+    /// 这样各组高度一致，翻组不会让外层滚动位置跳动；只有一组时按实际集数。
+    static func cellCount(_ page: Int, count: Int) -> Int {
+        guard count > size else { return max(0, end(page, count: count) - start(page)) }
+        return size
+    }
+
     static func hasPrevious(_ page: Int) -> Bool { page > 0 }
 
     static func hasNext(_ page: Int, count: Int) -> Bool { page < lastPage(count: count) }

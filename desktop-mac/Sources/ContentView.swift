@@ -199,12 +199,14 @@ struct EpisodeView: View {
     private var displayPage: Int { EpisodeRange.clampedPage(page, count: episodeCount) }
     private var pageStart: Int { EpisodeRange.start(displayPage) }
     private var pageEnd: Int { EpisodeRange.end(displayPage, count: episodeCount) }
-    /// 切换集数区间；目标组号先夹到有效范围内。
-    private func goToPage(_ target: Int, proxy: ScrollViewProxy) {
+    /// 分页时固定按一页格数排版（末组补占位），只有单组时按实际集数，保证各组高度一致。
+    private var gridCellCount: Int { EpisodeRange.cellCount(displayPage, count: episodeCount) }
+    /// 只切换当前显示的集数区间，不做任何滚动。
+    /// 播放器与选集同处一个 ScrollView，滚动会让播放器跟着位移。
+    private func goToPage(_ target: Int) {
         let clamped = EpisodeRange.clampedPage(target, count: episodeCount)
         guard clamped != displayPage else { return }
         page = clamped
-        withAnimation { proxy.scrollTo("episodePage", anchor: .top) }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -258,19 +260,24 @@ struct EpisodeView: View {
                         }
                         if episodeCount > EpisodeRange.size {
                             HStack(spacing: 6) {
-                                Button("‹ 上一组") { goToPage(displayPage - 1, proxy: proxy) }.disabled(displayPage <= 0 || model.busy)
+                                Button("‹ 上一组") { goToPage(displayPage - 1) }.disabled(displayPage <= 0 || model.busy)
                                 Spacer(minLength: 0)
                                 Text(EpisodeRange.label(displayPage, count: episodeCount)).font(.caption).foregroundStyle(.secondary)
                                 Spacer(minLength: 0)
-                                Button("下一组 ›") { goToPage(displayPage + 1, proxy: proxy) }.disabled(!EpisodeRange.hasNext(displayPage, count: episodeCount) || model.busy)
-                            }.controlSize(.small).id("episodePage")
+                                Button("下一组 ›") { goToPage(displayPage + 1) }.disabled(!EpisodeRange.hasNext(displayPage, count: episodeCount) || model.busy)
+                            }.controlSize(.small)
                         }
                         LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 6), count: 5), spacing: 8) {
-                            ForEach(pageStart..<pageEnd, id: \.self) { index in
-                                Button { model.play(index) } label: {
-                                    Text("\(index + 1)").font(.body).frame(width: 34, height: 22)
-                                }.buttonStyle(.bordered)
-                                    .tint(model.episode == index ? .orange : .gray).disabled(model.busy)
+                            ForEach(0..<gridCellCount, id: \.self) { offset in
+                                if pageStart + offset < pageEnd {
+                                    Button { model.play(pageStart + offset) } label: {
+                                        Text("\(pageStart + offset + 1)").font(.body).frame(width: 34, height: 22)
+                                    }.buttonStyle(.bordered)
+                                        .tint(model.episode == pageStart + offset ? .orange : .gray).disabled(model.busy)
+                                } else {
+                                    // 末组不足一页时补透明占位，保持选集高度稳定，避免翻页时外层滚动位置跳动。
+                                    Color.clear.frame(width: 34, height: 22)
+                                }
                             }
                         }
                         if !model.related.isEmpty {
