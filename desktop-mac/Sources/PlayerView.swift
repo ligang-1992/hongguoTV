@@ -196,23 +196,42 @@ private struct FullscreenSettings: View {
 private struct FullscreenEpisodes: View {
     @ObservedObject var model: Model
     @ObservedObject var playback: FullscreenPlayback
+    @State private var page = 0
+    private var count: Int { model.detail?.episodes.count ?? 0 }
+    private var displayPage: Int { EpisodeRange.clampedPage(page, count: count) }
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
-                Text("选集 · 共 \(model.detail?.episodes.count ?? 0) 集").font(.headline)
+                Text("选集 · 共 \(count) 集").font(.headline)
                 Spacer()
                 Button { playback.panelOpen = false; playback.revealControls() } label: { Image(systemName: "xmark") }
             }
             Text(model.detail?.series.title ?? "").font(.headline).lineLimit(2)
+            if count > EpisodeRange.size {
+                HStack(spacing: 6) {
+                    Button("‹ 上一组") { page = max(0, displayPage - 1) }.disabled(displayPage <= 0 || model.busy)
+                    Spacer(minLength: 0)
+                    Text(EpisodeRange.label(displayPage, count: count)).font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("下一组 ›") { page = min(EpisodeRange.lastPage(count: count), displayPage + 1) }.disabled(!EpisodeRange.hasNext(displayPage, count: count) || model.busy)
+                }.controlSize(.small)
+            }
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 55))], spacing: 12) {
-                    ForEach(model.detail?.episodes.indices ?? 0..<0, id: \.self) { index in
+                    ForEach(EpisodeRange.start(displayPage)..<EpisodeRange.end(displayPage, count: count), id: \.self) { index in
                         Button("\(index + 1)") { model.play(index); playback.panelOpen = false; playback.revealControls() }
                             .buttonStyle(.bordered).tint(model.episode == index ? .orange : .gray).disabled(model.busy)
                     }
                 }
             }
         }.padding(24).background(.black.opacity(0.94)).padding(.vertical, 60)
+            .onAppear { page = EpisodeRange.page(of: model.episode ?? 0) }
+            .onChange(of: model.episode) { value in
+                if let value { page = EpisodeRange.page(of: value) }
+            }
+            .onChange(of: model.detail?.series.id) { _ in
+                page = EpisodeRange.page(of: model.episode ?? 0)
+            }
     }
 }
 

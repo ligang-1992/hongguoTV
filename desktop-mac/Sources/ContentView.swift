@@ -194,6 +194,20 @@ struct EpisodeView: View {
     @ObservedObject var model: Model
     @ObservedObject var library: LocalLibrary
     let detail: Detail
+    @State private var page = 0
+    private var episodeCount: Int { detail.episodes.count }
+    private var displayPage: Int { EpisodeRange.clampedPage(page, count: episodeCount) }
+    private var pageStart: Int { EpisodeRange.start(displayPage) }
+    private var pageEnd: Int { EpisodeRange.end(displayPage, count: episodeCount) }
+    /// 分页时固定按一页格数排版（末组补占位），只有单组时按实际集数，保证各组高度一致。
+    private var gridCellCount: Int { EpisodeRange.cellCount(displayPage, count: episodeCount) }
+    /// 只切换当前显示的集数区间，不做任何滚动。
+    /// 播放器与选集同处一个 ScrollView，滚动会让播放器跟着位移。
+    private func goToPage(_ target: Int) {
+        let clamped = EpisodeRange.clampedPage(target, count: episodeCount)
+        guard clamped != displayPage else { return }
+        page = clamped
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
@@ -211,7 +225,13 @@ struct EpisodeView: View {
                 ScrollView {
                     HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 12) {
-                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }.aspectRatio(16.0 / 9.0, contentMode: .fit).background(.black).cornerRadius(8)
+                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+                            .aspectRatio(model.videoAspectRatio, contentMode: .fit)
+                            .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
+                            .frame(maxWidth: .infinity)
+                            .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
+                            .cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                         HStack(spacing: 12) {
                             Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
                             DanmakuControl(danmaku: model.danmaku)
@@ -234,16 +254,30 @@ struct EpisodeView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(detail.series.description).foregroundStyle(.secondary).textSelection(.enabled)
                         HStack {
-                            Text("\(model.preview ? "首集试播 · 选集进入正式观看" : "选集") · 共 \(detail.episodes.count) 集").font(.headline)
+                            Text("\(model.preview ? "首集试播 · 选集进入正式观看" : "选集") · 共 \(episodeCount) 集").font(.headline)
                             Spacer()
                             Toggle("自动下一集", isOn: $model.autoNext).controlSize(.small).onChange(of: model.autoNext) { UserDefaults.standard.set($0, forKey: "autoNext") }
                         }
+                        if episodeCount > EpisodeRange.size {
+                            HStack(spacing: 6) {
+                                Button("‹ 上一组") { goToPage(displayPage - 1) }.disabled(displayPage <= 0 || model.busy)
+                                Spacer(minLength: 0)
+                                Text(EpisodeRange.label(displayPage, count: episodeCount)).font(.caption).foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                                Button("下一组 ›") { goToPage(displayPage + 1) }.disabled(!EpisodeRange.hasNext(displayPage, count: episodeCount) || model.busy)
+                            }.controlSize(.small)
+                        }
                         LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 6), count: 5), spacing: 8) {
-                            ForEach(detail.episodes.indices, id: \.self) { index in
-                                Button { model.play(index) } label: {
-                                    Text("\(index + 1)").font(.body).frame(width: 34, height: 22)
-                                }.buttonStyle(.bordered)
-                                    .tint(model.episode == index ? .orange : .gray).disabled(model.busy)
+                            ForEach(0..<gridCellCount, id: \.self) { offset in
+                                if pageStart + offset < pageEnd {
+                                    Button { model.play(pageStart + offset) } label: {
+                                        Text("\(pageStart + offset + 1)").font(.body).frame(width: 34, height: 22)
+                                    }.buttonStyle(.bordered)
+                                        .tint(model.episode == pageStart + offset ? .orange : .gray).disabled(model.busy)
+                                } else {
+                                    // 末组不足一页时补透明占位，保持选集高度稳定，避免翻页时外层滚动位置跳动。
+                                    Color.clear.frame(width: 34, height: 22)
+                                }
                             }
                         }
                         if !model.related.isEmpty {
@@ -272,5 +306,12 @@ struct EpisodeView: View {
                 .onAppear { DispatchQueue.main.async { proxy.scrollTo("episodeTop", anchor: .top) } }
             }
         }.padding(24)
+            .onAppear { page = EpisodeRange.page(of: model.episode ?? 0) }
+            .onChange(of: model.episode) { value in
+                if let value { page = EpisodeRange.page(of: value) }
+            }
+            .onChange(of: detail.series.id) { _ in
+                page = EpisodeRange.page(of: model.episode ?? 0)
+            }
     }
 }

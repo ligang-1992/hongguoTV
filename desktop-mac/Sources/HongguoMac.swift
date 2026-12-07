@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import SwiftUI
 import AVKit
+import AppKit
 
 @MainActor final class Model: ObservableObject {
     @Published var query = ""
@@ -73,6 +74,20 @@ import AVKit
         }
     }
     @Published var actualQuality = ""
+    // 播放器上报的真实画面尺寸（AVPlayerItem.presentationSize），用于横竖版容器自适应
+    @Published var videoSize: CGSize = .zero
+    private var videoSizeObservation: NSKeyValueObservation?
+    /// 横版维持 16:9，竖版按真实宽高比（如 9:16）；尺寸未知时回退 16:9。
+    var videoAspectRatio: CGFloat {
+        VideoLayout.aspectRatio(width: videoSize.width, height: videoSize.height)
+    }
+    var videoIsPortrait: Bool {
+        VideoLayout.isPortrait(width: videoSize.width, height: videoSize.height)
+    }
+    /// 竖屏容器最大高度：按主屏幕可用高度计算，窗口变化时重新求值。
+    var portraitMaxHeight: CGFloat {
+        VideoLayout.portraitMaxHeight(availableHeight: NSScreen.main?.visibleFrame.height ?? 900)
+    }
     private var activeSeries: Series?
     private var activeEpisodeID: String?
     private var activeEpisodeIndex: Int?
@@ -106,6 +121,11 @@ import AVKit
         playerObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
             guard player.currentItem?.status == .failed else { return }
             Task { @MainActor [weak self] in self?.message = "此视频暂时无法播放，请尝试其他集数或剧集。" }
+        }
+        // 画面尺寸在视频加载完成后才可用；宽高就绪后驱动容器在 16:9 与竖屏比例间切换。
+        videoSizeObservation = player.observe(\.currentItem?.presentationSize, options: [.new, .initial]) { [weak self] player, _ in
+            let size = player.currentItem?.presentationSize ?? .zero
+            Task { @MainActor [weak self] in self?.videoSize = size }
         }
         progressObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 5, preferredTimescale: 600), queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.saveProgress() }
@@ -217,6 +237,7 @@ import AVKit
             else { detail = try await self.request("detail", ["id": series.id]) }
             self.saveProgress()
             self.player.pause(); self.player.replaceCurrentItem(with: nil)
+            self.videoSize = .zero
             self.activeSeries = nil; self.activeEpisodeID = nil; self.activeEpisodeIndex = nil
             self.pendingNext = false
             self.detail = detail; self.showDetail = true; self.episode = nil; self.preview = trial; self.pendingTrial = trial; self.pendingResume = !trial
@@ -245,6 +266,7 @@ import AVKit
             guard let url = URL(string: result.url), url.host == "127.0.0.1" else { throw URLError(.badURL) }
             self.player.pause()
             self.danmaku.clear()
+            self.videoSize = .zero
             self.player.replaceCurrentItem(with: AVPlayerItem(url: url))
             self.activeSeries = detail.series; self.activeEpisodeID = detail.episodes[index]; self.activeEpisodeIndex = index
             self.activeTrial = trial; self.preview = trial
@@ -324,6 +346,7 @@ import AVKit
         saveProgress(); action?.cancel()
         if let progressObserver { player.removeTimeObserver(progressObserver); self.progressObserver = nil }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
+        videoSizeObservation?.invalidate(); videoSizeObservation = nil
         player.pause(); player.replaceCurrentItem(with: nil)
         try? input?.fileHandleForWriting.close()
         helper?.terminate(); helper = nil

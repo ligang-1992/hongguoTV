@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.widget.*
+import com.hongguotv.core.EpisodeGroups
 
 /** A remote-accessible side panel; selecting a number is the only action that changes episodes. */
 class EpisodePanel(
@@ -24,7 +25,7 @@ class EpisodePanel(
     private val lastCompleted: Boolean = false,
 ) {
     private val dialog = Dialog(activity)
-    private var group = current / 20
+    private var group = EpisodeGroups.groupOf(current)
     private var focused = current
 
     private fun dp(n: Int) = (n * activity.resources.displayMetrics.density).toInt()
@@ -88,7 +89,7 @@ class EpisodePanel(
             button("跳转集数") {
                 locate(focused, jump) { target ->
                     focused = target
-                    group = target / 20
+                    group = EpisodeGroups.groupOf(target)
                     render()
                 }
             }
@@ -105,7 +106,7 @@ class EpisodePanel(
         val previous =
             button("‹ 上一组") {
                     group--
-                    focused = group * 20
+                    focused = EpisodeGroups.start(group)
                     render()
                 }
                 .apply {
@@ -116,11 +117,11 @@ class EpisodePanel(
         val next =
             button("下一组 ›") {
                     group++
-                    focused = group * 20
+                    focused = EpisodeGroups.start(group)
                     render()
                 }
                 .apply {
-                    isEnabled = (group + 1) * 20 < count
+                    isEnabled = EpisodeGroups.hasNext(group, count)
                     isFocusable = isEnabled
                     alpha = if (isEnabled) 1f else .4f
                 }
@@ -133,13 +134,13 @@ class EpisodePanel(
             )
         }
         content.addView(paging)
-        content.addView(label("第 ${group*20+1}—${minOf((group+1)*20,count)} 集 / 共 $count 集", 14f))
+        content.addView(label("${EpisodeGroups.label(group, count)} / 共 $count 集", 14f))
         val scroll = ScrollView(activity)
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(grid)
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val cells = mutableListOf<TextView>()
-        (group * 20 until minOf((group + 1) * 20, count)).toList().chunked(5).forEach { indexes ->
+        (EpisodeGroups.start(group) until EpisodeGroups.end(group, count)).toList().chunked(5).forEach { indexes ->
             val row = LinearLayout(activity)
             indexes.forEach { index ->
                 val cell =
@@ -193,6 +194,6 @@ class EpisodePanel(
         jump.nextFocusLeftId = close.id
         jump.nextFocusRightId = jump.id
         dialog.setContentView(content)
-        cells[(focused - group * 20).coerceIn(0, cells.lastIndex)].requestFocus()
+        cells[(focused - EpisodeGroups.start(group)).coerceIn(0, cells.lastIndex)].requestFocus()
     }
 }
