@@ -20,6 +20,8 @@ swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tes
 "$TESTDIR/appearance"
 swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/VideoLayoutTests.swift" -o "$TESTDIR/video-layout"
 "$TESTDIR/video-layout"
+swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/EpisodeRangeTests.swift" -o "$TESTDIR/episode-range"
+"$TESTDIR/episode-range"
 swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/HomeFeedTests.swift" -o "$TESTDIR/feed"
 "$TESTDIR/feed"
 swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/CommentsTests.swift" -o "$TESTDIR/comments"

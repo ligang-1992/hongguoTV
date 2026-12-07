@@ -2553,7 +2553,7 @@ class MainActivity : Activity() {
                         progress?.completed == true,
                     )
                 episodeIndex = target.index
-                group = episodeIndex / 20
+                group = EpisodeGroups.groupOf(episodeIndex)
                 if (resume) playEpisode(target.index, target.position, autoplay = detailAutoplay)
                 else showDetail(false)
             },
@@ -2682,7 +2682,7 @@ class MainActivity : Activity() {
         content.addView(hero)
         val groupRow = row()
         groupRow.setPadding(0, dp(3), 0, dp(5))
-        val maxGroup = data.episodes.lastIndex / 20
+        val maxGroup = EpisodeGroups.lastGroup(data.episodes.size)
         group = group.coerceIn(0, maxGroup)
         val previous =
             addButton(groupRow, "‹ 上一组") {
@@ -2697,7 +2697,7 @@ class MainActivity : Activity() {
                     alpha = if (group > 0) 1f else .4f
                 }
         groupRow.addView(
-            text("第 ${group*20+1}—${minOf((group+1)*20,data.episodes.size)} 集", 16f).apply {
+            text(EpisodeGroups.label(group, data.episodes.size), 16f).apply {
                 gravity = Gravity.CENTER
             },
             lp(dp(190), dp(42)),
@@ -2718,7 +2718,7 @@ class MainActivity : Activity() {
             addButton(groupRow, "跳转集数") {
                 tvTools.episodePicker(data.episodes.size, episodeIndex, jump) { target ->
                     episodeIndex = target
-                    group = target / 20
+                    group = EpisodeGroups.groupOf(target)
                     showDetail(true)
                 }
             }
@@ -2727,7 +2727,7 @@ class MainActivity : Activity() {
             text("橙色为当前集 · 上次为续播位置 · 方向键选择，确定播放", 12f, muted).apply { setPadding(0, 0, 0, dp(6)) }
         )
         val episodes = mutableListOf<View>()
-        (group * 20 until minOf((group + 1) * 20, data.episodes.size))
+        (EpisodeGroups.start(group) until EpisodeGroups.end(group, data.episodes.size))
             .toList()
             .chunked(10)
             .forEach { numbers ->
@@ -2865,7 +2865,7 @@ class MainActivity : Activity() {
             cloudAccount.refreshFavorites()
         if (focusEpisode)
             episodes
-                .getOrNull((episodeIndex - group * 20).coerceIn(0, episodes.lastIndex))
+                .getOrNull((episodeIndex - EpisodeGroups.start(group)).coerceIn(0, episodes.lastIndex))
                 ?.requestFocus()
         else play.requestFocus()
     }
@@ -2960,7 +2960,7 @@ class MainActivity : Activity() {
         if (autoplay) sleepStopped = false
         screen = "player"
         episodeIndex = selectedIndex
-        group = episodeIndex / 20
+        group = EpisodeGroups.groupOf(episodeIndex)
         panel = false
         playError = false
         waitingForFirstFrame = true
@@ -3500,7 +3500,7 @@ class MainActivity : Activity() {
         video = next
         playbackHttp = queuedHttp
         episodeIndex = queuedEpisode
-        group = episodeIndex / 20
+        group = EpisodeGroups.groupOf(episodeIndex)
         queuedNext = null
         queuedHttp = null
         queuedEpisode = -1

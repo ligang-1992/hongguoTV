@@ -180,10 +180,10 @@ class TvUsabilityTest {
                 ),
             )
             val series = Series("1", "详情测试剧", description = "很长的简介。".repeat(50))
-            val data = Detail(series, (1..40).map { "$it" })
-            library.save(WatchProgress(series, "25", 24, 12000, 90000, false, 1000))
+            val data = Detail(series, (1..70).map { "$it" })
+            library.save(WatchProgress(series, "35", 34, 12000, 90000, false, 1000))
             set(activity, "detail", data)
-            set(activity, "episodeIndex", 24)
+            set(activity, "episodeIndex", 34)
             set(activity, "group", 1)
             MainActivity::class
                 .java
@@ -192,8 +192,8 @@ class TvUsabilityTest {
                 .invoke(activity, false)
             val root = activity.findViewById<View>(android.R.id.content)
             val rows = texts(root)
-            val play = rows.first { it.text == "继续第 25 集" }
-            val comments = rows.first { it.text == "评论 · 第 25 集" }
+            val play = rows.first { it.text == "继续第 35 集" }
+            val comments = rows.first { it.text == "评论 · 第 35 集" }
             assertFalse(rows.any { it.text.toString().startsWith("选集 · 共") })
             assertSame(play.parent, comments.parent)
             assertEquals(comments.id, play.nextFocusRightId)
@@ -201,7 +201,7 @@ class TvUsabilityTest {
             assertNotSame(play.parent, rows.first { it.text == "加入本机收藏" }.parent)
             assertEquals(2, rows.first { it.text.toString().startsWith("很长的简介") }.maxLines)
             assertEquals(1, get(activity, "group"))
-            val selected = texts(root).first { it.text == "25\n当前" }
+            val selected = texts(root).first { it.text == "35\n当前" }
             assertTrue(selected.isSelected)
             assertTrue(rows.any { it.text == "跳转集数" })
             assertEquals("detail", get(activity, "screen"))
