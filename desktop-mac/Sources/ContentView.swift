@@ -6,7 +6,13 @@ struct ContentView: View {
     @ObservedObject var model: Model
     @ObservedObject var library: LocalLibrary
     @ObservedObject var updates: MacUpdates
-    init(model: Model) { self.model = model; library = model.library; updates = model.updates }
+    @ObservedObject var searchHistory: SearchHistory
+    init(model: Model) {
+        self.model = model
+        library = model.library
+        updates = model.updates
+        searchHistory = model.searchHistory
+    }
     private var items: [Series] {
         switch model.section {
         case "收藏": return library.contents.favorites
@@ -114,7 +120,9 @@ struct ContentView: View {
                     Button("重新读取") { model.loadCloud() }
                 }
             } else if items.isEmpty {
-                emptyState(emptyTitle, symbol: model.section == "搜索" ? "magnifyingglass" : "rectangle.stack", detail: model.section == "搜索" ? "在窗口右上角输入剧名，按回车搜索。" : "可刷新账号片单，或浏览找剧与排行榜。") { EmptyView() }
+                emptyState(emptyTitle, symbol: model.section == "搜索" ? "magnifyingglass" : "rectangle.stack", detail: model.section == "搜索" ? "在窗口右上角输入剧名，按回车搜索。" : "可刷新账号片单，或浏览找剧与排行榜。") {
+                    if model.section == "搜索" { recentSearches }
+                }
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 155, maximum: 230), spacing: 20)], alignment: .leading, spacing: 24) {
@@ -184,6 +192,26 @@ struct ContentView: View {
                 }
                 if model.section == "历史" { Button("删除本机观看记录") { library.removeHistory(series.id) } }
             }
+    }
+    private var recentSearches: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("最近搜索").font(.headline)
+                Spacer()
+                Button("清除") { searchHistory.clear() }.buttonStyle(.link)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(searchHistory.queries, id: \.self) { item in
+                    HStack(spacing: 6) {
+                        Button { model.query = item; model.search() } label: {
+                            Label(item, systemImage: "clock").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        }.buttonStyle(.bordered).disabled(model.busy)
+                        Button { searchHistory.remove(item) } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).help("删除这条搜索记录")
+                    }
+                }
+            }
+        }.frame(maxWidth: 560)
     }
     private func emptyState<Actions: View>(_ title: String, symbol: String, detail: String, @ViewBuilder actions: () -> Actions) -> some View {
         VStack(spacing: 16) {

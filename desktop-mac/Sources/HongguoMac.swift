@@ -34,6 +34,7 @@ import AppKit
     }
     lazy var fullscreenPlayback = FullscreenPlayback(player: player, model: self)
     let library: LocalLibrary
+    let searchHistory: SearchHistory
     let updates = MacUpdates()
     @Published var section = "搜索"
     @Published var navigation = "搜索"
@@ -131,9 +132,10 @@ import AppKit
     private var playerObservation: NSKeyValueObservation?
     private let requestSession: URLSession
 
-    init(resourcesURL: URL? = Bundle.main.resourceURL, library: LocalLibrary? = nil, restoreSession: Bool = true, bridgeURL: URL? = nil, session: URLSession = .shared) {
+    init(resourcesURL: URL? = Bundle.main.resourceURL, library: LocalLibrary? = nil, restoreSession: Bool = true, bridgeURL: URL? = nil, session: URLSession = .shared, searchHistory: SearchHistory? = nil) {
         self.base = bridgeURL; self.requestSession = session
         self.library = library ?? LocalLibrary()
+        self.searchHistory = searchHistory ?? SearchHistory()
         playerObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
             guard let item = player.currentItem, item.status == .failed || item.status == .readyToPlay else { return }
             let failed = item.status == .failed
@@ -292,6 +294,7 @@ import AppKit
     func search(more: Bool = false) {
         let keyword = more ? searched : query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty, keyword.count <= 80 else { message = "请输入 1～80 字的剧名"; return }
+        if !more { searchHistory.add(keyword) }
         perform {
             let next = more ? self.page + 1 : 1
             self.message = "正在搜索…"

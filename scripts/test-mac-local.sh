@@ -36,5 +36,7 @@ swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tes
 "$TESTDIR/images"
 swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/PlaybackSystemTests.swift" -o "$TESTDIR/playback-system"
 "$TESTDIR/playback-system"
+swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/SearchHistory.swift" "$ROOT/desktop-mac/tests/SearchHistoryTests.swift" -o "$TESTDIR/search-history"
+"$TESTDIR/search-history"
 swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/CommentThreadTests.swift" -o "$TESTDIR/comment-thread"
 "$TESTDIR/comment-thread"
