@@ -25,6 +25,19 @@ import Foundation
         store.retry(); update("234567", time: 32); try await wait(); assert(store.pages[30000] != nil)
         store.enabled = false; assert(store.pages.isEmpty && store.visible(at: 32).isEmpty)
         store.clear(); assert(!store.loading && store.error == nil)
+        // 可见区间改为二分定位后，边界必须与“开始时间 + 滚动时长”一致。
+        assert(MacDanmaku.window(starts: [], at: 1000) == 0..<0)
+        let starts = [0, 1000, 1000, 5000, 20000]
+        assert(MacDanmaku.window(starts: starts, at: 9999) == 0..<4)
+        assert(MacDanmaku.window(starts: starts, at: 11000) == 3..<4)
+        assert(MacDanmaku.window(starts: starts, at: 20000) == 4..<5)
+        assert(MacDanmaku.window(starts: starts, at: 20001) == 4..<5)
+        assert(MacDanmaku.window(starts: starts, at: 30000) == 5..<5)
+        assert(MacDanmaku.window(starts: starts, at: 500, travel: 0) == 0..<0)
+        guard let texture = DanmakuTextureCache.shared.texture(for: "测试弹幕") else { fatalError("弹幕纹理预渲染失败") }
+        assert(texture.size.width > 0 && texture.size.height > 0 && texture.scale == 2)
+        assert(DanmakuTextureCache.shared.texture(for: "   ") == nil)
         print("Timed-comment identity, seek windows, stale requests, retry and disable cleanup: PASS")
+        print("Danmaku binary-search window and pre-rendered texture: PASS")
     }
 }
