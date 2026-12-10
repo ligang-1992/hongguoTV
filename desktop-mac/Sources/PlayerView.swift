@@ -128,6 +128,7 @@ private struct FullscreenSurface: View {
             Color.black
             CleanVideo(player: playback.player)
             if let model = playback.model { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+            if let model = playback.model { FullscreenFailure(model: model) }
             if playback.controlsVisible {
                 VStack {
                     HStack {
@@ -166,6 +167,23 @@ private struct FullscreenSurface: View {
     }
     private func clock(_ value: Double) -> String { let seconds = Int(max(0, value)); return String(format: "%02d:%02d", seconds / 60, seconds % 60) }
 }
+/// 全屏播放失败提示：全屏下看不到底部状态栏，需要单独的重试入口。
+private struct FullscreenFailure: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        if let failure = model.playbackFailure {
+            VStack(spacing: 14) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange)
+                Text(failure).font(.callout).multilineTextAlignment(.center).frame(maxWidth: 420)
+                Button("重试") { model.retryPlayback() }.disabled(model.busy)
+            }
+            .padding(28)
+            .background(RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.78)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        }
+    }
+}
+
 private struct FullscreenTitle: View {
     @ObservedObject var model: Model
     var body: some View {
