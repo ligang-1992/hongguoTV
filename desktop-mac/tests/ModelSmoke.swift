@@ -43,7 +43,7 @@ import AVFoundation
         model.player.playImmediately(atRate: 1.5)
         try await wait({ model.episode == 1 && !model.busy })
         assert(library.history(series.id)?.episodeIndex == 1)
-        model.player.pause(); model.saveProgress()
+        model.player.pause(); model.saveProgress(); library.flushSync()
         assert(LocalLibrary(file: directory.appendingPathComponent("library.json")).history(series.id)?.episodeIndex == 1)
         guard model.rows.count > 1 else { fatalError("Missing second trial") }
         let trial = model.rows[1]

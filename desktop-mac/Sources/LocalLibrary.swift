@@ -27,6 +27,13 @@ struct SavedLibrary: Codable {
     @Published private(set) var error: String?
     private let file: URL
     private var writable = true
+    private let writeQueue = DispatchQueue(label: "com.hongguotv.mac.library-write", qos: .utility)
+    private var dirty = false
+    private var flushTask: Task<Void, Never>?
+    private var lastPersist = Date.distantPast
+    /// 播放进度每 5 秒只更新内存；落盘最多每 15 秒一次，并在切集、暂停和退出时立即刷新。
+    private let persistInterval: TimeInterval = 15
+
     init(file: URL? = nil) {
         self.file = file ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("HongguoTVMac/library.json")
@@ -43,28 +50,81 @@ struct SavedLibrary: Codable {
             }
         }
     }
+
+    var hasPendingWrite: Bool { dirty }
+
     func record(_ value: WatchRecord) {
         guard value.position.isFinite, value.duration.isFinite, value.position >= 0,
               value.duration >= 0, value.episodeIndex >= 0, !value.episodeID.isEmpty else { return }
         contents.history.removeAll { $0.id == value.id }
         contents.history.insert(value, at: 0)
         contents.history = Array(contents.history.prefix(500))
-        save()
+        markDirty()
     }
     func toggleFavorite(_ series: Series) {
         if contents.favorites.contains(where: { $0.id == series.id }) { contents.favorites.removeAll { $0.id == series.id } }
         else { contents.favorites.insert(series, at: 0); contents.favorites = Array(contents.favorites.prefix(2000)) }
-        save()
+        markDirty()
     }
-    func removeHistory(_ id: String) { contents.history.removeAll { $0.id == id }; save() }
+    func removeHistory(_ id: String) { contents.history.removeAll { $0.id == id }; markDirty() }
     func favorite(_ id: String) -> Bool { contents.favorites.contains { $0.id == id } }
     func history(_ id: String) -> WatchRecord? { contents.history.first { $0.id == id } }
-    private func save() {
-        guard writable else { return }
+
+    /// 立即把内存中的改动交给后台写入，调用方不用等待磁盘。
+    func flush() {
+        flushTask?.cancel()
+        flushTask = nil
+        persist()
+    }
+
+    /// 同步落盘：切集、退出应用和需要立刻读回文件的场景使用。
+    func flushSync() {
+        flushTask?.cancel()
+        flushTask = nil
+        persist(sync: true)
+        writeQueue.sync {}
+    }
+
+    private func markDirty() {
+        dirty = true
+        scheduleFlush()
+    }
+
+    private func scheduleFlush() {
+        guard writable, flushTask == nil else { return }
+        let wait = max(0, persistInterval - Date().timeIntervalSince(lastPersist))
+        flushTask = Task { [weak self] in
+            if wait > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.flushTask = nil
+            self.persist()
+        }
+    }
+
+    private func persist(sync: Bool = false) {
+        guard writable, dirty else { return }
+        let data: Data
         do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(contents).write(to: file, options: .atomic)
-            error = nil
-        } catch { self.error = "本机记录保存失败，请检查磁盘空间。" }
+            data = try JSONEncoder().encode(contents)
+        } catch {
+            self.error = "本机记录保存失败，请检查磁盘空间。"
+            return
+        }
+        dirty = false
+        lastPersist = Date()
+        error = nil
+        let destination = file
+        let queue = writeQueue
+        let write: @Sendable () -> Void = { [self] in
+            do {
+                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: destination, options: .atomic)
+            } catch {
+                Task { @MainActor in self.error = "本机记录保存失败，请检查磁盘空间。" }
+            }
+        }
+        if sync { queue.sync(execute: write) } else { queue.async(execute: write) }
     }
 }

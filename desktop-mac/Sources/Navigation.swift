@@ -12,7 +12,7 @@ let accountNavigation = [NavigationItem(title: "账户历史", icon: "clock.arro
 
 extension Model {
     func navigate(_ destination: String) {
-        if showDetail { saveProgress(); player.pause() }
+        if showDetail { saveProgress(); library.flush(); player.pause() }
         homeGeneration = UUID(); homeWarmTask?.cancel(); homeWarmDetail = nil
         showDetail = false
         navigation = destination
@@ -28,5 +28,5 @@ extension Model {
         if destination == "首页" { loadHome(); return }
         loadSection()
     }
-    func backToLibrary() { saveProgress(); player.pause(); showDetail = false }
+    func backToLibrary() { saveProgress(); library.flush(); player.pause(); showDetail = false }
 }

@@ -36,7 +36,8 @@ extension Model {
         }
     }
     func togglePlayback() {
-        if player.rate > 0 { player.pause() } else { player.playImmediately(atRate: speed) }
+        if player.rate > 0 { player.pause(); saveProgress(); library.flush() }
+        else { player.playImmediately(atRate: speed) }
     }
     func skipPlayback(_ seconds: Double) {
         let now = player.currentTime().seconds
