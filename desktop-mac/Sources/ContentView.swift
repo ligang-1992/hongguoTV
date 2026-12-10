@@ -158,8 +158,7 @@ struct ContentView: View {
             else { model.open(series, trial: model.section == "推荐") }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
-                AsyncImage(url: URL(string: series.cover)) { image in image.resizable().scaledToFill() }
-                    placeholder: { Rectangle().fill(.gray.opacity(0.18)).overlay(Image(systemName: "film").foregroundStyle(.secondary)) }
+                RemoteImage(url: URL(string: series.cover), maxPixel: 480)
                     .frame(height: 225).frame(maxWidth: .infinity).clipped().cornerRadius(10)
                 Text(series.title).font(.headline).lineLimit(2).frame(height: 40, alignment: .topLeading)
                 Text(series.badge).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -288,8 +287,7 @@ struct EpisodeView: View {
                                         VStack(alignment: .leading, spacing: 6) {
                                             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit).frame(maxWidth: .infinity)
                                                 .overlay {
-                                                    AsyncImage(url: URL(string: work.series.cover)) { image in image.resizable().scaledToFill() }
-                                                        placeholder: { Rectangle().fill(.gray.opacity(0.18)).overlay(Image(systemName: "film")) }
+                                                    RemoteImage(url: URL(string: work.series.cover), maxPixel: 360)
                                                 }
                                                 .clipped().cornerRadius(10)
                                             Text(work.series.title).font(.headline).lineLimit(2).frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)

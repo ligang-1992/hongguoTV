@@ -158,7 +158,7 @@ struct CommentsPanel: View {
             ForEach(visible) { comment in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        AsyncImage(url: URL(string: comment.avatar)) { image in image.resizable().scaledToFill() } placeholder: { Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.gray) }
+                        RemoteImage(url: URL(string: comment.avatar), maxPixel: 96, placeholder: "person.crop.circle.fill")
                             .frame(width: 30, height: 30).clipShape(Circle())
                         Text(comment.author.isEmpty ? "红果用户" : comment.author).font(.headline).lineLimit(1)
                         Spacer()
