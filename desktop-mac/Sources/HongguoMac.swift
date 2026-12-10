@@ -11,7 +11,12 @@ import AppKit
     @Published var message = "正在启动…"
     @Published var episode: Int?
     @Published var hasMore = false
+    /// 画中画开始时隐藏主窗口里的弹幕叠加层，避免盖在占位画面上。
+    @Published var pictureInPicture = false
     let player = AVPlayer()
+    private let sleepBlocker = SleepBlocker()
+    private var nowPlaying: NowPlayingCenter?
+    private var timeControlObservation: NSKeyValueObservation?
     @Published var showComments = false
     lazy var comments = MacComments { [weak self] series, episode in
         guard let self else { throw URLError(.cancelled) }
@@ -144,7 +149,15 @@ import AppKit
             Task { @MainActor [weak self] in self?.videoSize = size }
         }
         progressObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 5, preferredTimescale: 600), queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.saveProgress() }
+            Task { @MainActor [weak self] in
+                self?.saveProgress()
+                self?.refreshNowPlaying()
+            }
+        }
+        // 播放/暂停/缓冲切换时更新系统「正在播放」和防休眠状态。
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new, .initial]) { [weak self] player, _ in
+            let status = player.timeControlStatus
+            Task { @MainActor [weak self] in self?.handleTimeControl(status) }
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
             guard let item = note.object as? AVPlayerItem else { return }
@@ -347,6 +360,7 @@ import AppKit
             if autoplay { self.player.playImmediately(atRate: self.speed) }
             self.saveProgress()
             self.message = "第 \(index + 1) 集 · \(result.quality)"
+            self.refreshNowPlaying()
             if trial && self.section == "首页" { self.warmNextHome() }
             self.warmNextEpisode()
         }
@@ -431,6 +445,62 @@ import AppKit
         }
         play(target)
     }
+
+    /// 播放页与全屏滑杆共用；更新系统「正在播放」进度。
+    func seekPlayback(to seconds: Double) {
+        guard seconds.isFinite, player.currentItem != nil else { return }
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
+        refreshNowPlaying()
+    }
+
+    private func handleTimeControl(_ status: AVPlayer.TimeControlStatus) {
+        // 缓冲时仍算作播放意图，避免系统在等待时休眠。
+        sleepBlocker.setActive(status != .paused && player.currentItem != nil)
+        refreshNowPlaying()
+    }
+
+    /// 把当前剧集和进度同步到 macOS 控制中心与媒体键；不包含账号和地址。
+    func refreshNowPlaying() {
+        guard let series = activeSeries, let index = activeEpisodeIndex, let item = player.currentItem else {
+            nowPlaying?.update(nil)
+            return
+        }
+        let duration = item.duration.seconds
+        let elapsed = player.currentTime().seconds
+        let total = detail?.episodes.count ?? 0
+        let rate = player.rate
+        let label = activeTrial ? "首集试播" : "第 \(index + 1) 集" + (total > 0 ? " / \(total) 集" : "")
+        if nowPlaying == nil {
+            nowPlaying = NowPlayingCenter { [weak self] command in self?.handleRemote(command) }
+        }
+        nowPlaying?.update(NowPlayingCenter.Info(
+            title: series.title,
+            artist: "\(label) · 果映TV",
+            duration: duration.isFinite && duration > 0 ? duration : 0,
+            elapsed: elapsed.isFinite && elapsed > 0 ? elapsed : 0,
+            rate: rate > 0 ? Double(rate) : 0,
+            canSkipNext: !preview && total > 0 && index + 1 < total,
+            canSkipPrevious: !preview && index > 0
+        ))
+    }
+
+    private func handleRemote(_ command: NowPlayingCenter.Command) {
+        switch command {
+        case .play:
+            if player.rate == 0, player.currentItem != nil { player.playImmediately(atRate: speed) }
+        case .pause:
+            player.pause()
+        case .toggle:
+            togglePlayback()
+        case .next:
+            skipEpisode(1)
+        case .previous:
+            skipEpisode(-1)
+        case .seek(let position):
+            seekPlayback(to: position)
+        }
+        refreshNowPlaying()
+    }
     var resumeLabel: String {
         if let cloudResume { return "继续账号第 \(cloudResume.0 + 1) 集" }
         guard let detail, let saved = library.history(detail.series.id) else { return "从第 1 集播放" }
@@ -457,6 +527,7 @@ import AppKit
         speed = value; UserDefaults.standard.set(value, forKey: "playbackSpeed")
         player.defaultRate = value
         if player.rate > 0 { player.rate = value }
+        refreshNowPlaying()
     }
     func changeQuality(_ value: Int) {
         guard QualityFallback.ladder.contains(value) else { return }
@@ -475,6 +546,10 @@ import AppKit
         Diagnostics.shared.flush()
         if let progressObserver { player.removeTimeObserver(progressObserver); self.progressObserver = nil }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
+        timeControlObservation?.invalidate(); timeControlObservation = nil
+        sleepBlocker.setActive(false)
+        pictureInPicture = false
+        nowPlaying?.update(nil)
         videoSizeObservation?.invalidate(); videoSizeObservation = nil
         player.pause(); player.replaceCurrentItem(with: nil)
         helperOutput?.fileHandleForReading.readabilityHandler = nil

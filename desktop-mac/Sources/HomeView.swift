@@ -38,11 +38,12 @@ extension Model {
     func togglePlayback() {
         if player.rate > 0 { player.pause(); saveProgress(); library.flush() }
         else { player.playImmediately(atRate: speed) }
+        refreshNowPlaying()
     }
     func skipPlayback(_ seconds: Double) {
         let now = player.currentTime().seconds
         guard now.isFinite else { return }
-        player.seek(to: CMTime(seconds: max(0, now + seconds), preferredTimescale: 600))
+        seekPlayback(to: max(0, now + seconds))
     }
 }
 
