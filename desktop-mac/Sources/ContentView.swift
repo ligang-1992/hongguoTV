@@ -49,6 +49,12 @@ struct ContentView: View {
                         Button("检查 Mac 更新") { updates.check() }.disabled(updates.busy)
                         if updates.available != nil { Button("下载并校验更新包") { updates.download() }.disabled(updates.busy) }
                         if updates.busy { ProgressView().controlSize(.small) }
+                        Divider().padding(.vertical, 8)
+                        Text("诊断日志").font(.headline)
+                        Text(Diagnostics.shared.fileURL.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text("记录辅助服务与播放失败信息，不含账号凭据；反馈问题时可复制给开发者。")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("复制诊断信息") { model.copyDiagnostics() }
                         Spacer()
                     }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else { libraryView }
@@ -189,6 +195,23 @@ struct ContentView: View {
     }
 }
 
+/// 播放失败提示与手动重试；自动降级尝试期间由状态栏提示，不显示该横幅。
+struct PlaybackFailureBanner: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        if let failure = model.playbackFailure {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(failure).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Spacer(minLength: 0)
+                Button("重试") { model.retryPlayback() }.controlSize(.small).disabled(model.busy)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
+        }
+    }
+}
+
 struct EpisodeView: View {
     @ObservedObject var model: Model
     @ObservedObject var library: LocalLibrary
@@ -246,6 +269,7 @@ struct EpisodeView: View {
                                 ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
                             }.disabled(model.busy)
                         }.controlSize(.small)
+                        PlaybackFailureBanner(model: model)
                         CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true, embedded: true)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.05)))

@@ -83,6 +83,7 @@ struct HomeFeedView: View {
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
                             }
                             DanmakuControl(danmaku: model.danmaku)
+                            PlaybackFailureBanner(model: model)
                     Button { model.showComments = true } label: { Label("评论与剧评", systemImage: "text.bubble") }.disabled(model.episode == nil)
                             Divider()
                             HStack {

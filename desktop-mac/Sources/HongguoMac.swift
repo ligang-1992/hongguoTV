@@ -59,6 +59,11 @@ import AppKit
     var catalogPage = 1
     var catalogKind = ""
     var relatedTask: Task<Void, Never>?
+    /// 当前清晰度播放失败后的降级状态：activeQuality 只影响本次播放，不改用户偏好。
+    private var activeQuality: Int?
+    private var fallbackAttempts = 0
+    private var pendingFallback: (index: Int, position: Double, trial: Bool)?
+    @Published private(set) var playbackFailure: String?
     @Published var speed: Float = UserDefaults.standard.object(forKey: "playbackSpeed") as? Float ?? 1
     @Published var quality: Int = UserDefaults.standard.object(forKey: "playbackQuality") as? Int ?? 1080
     @Published var autoNext = UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true
@@ -104,10 +109,13 @@ import AppKit
     var homeWarmDetail: Detail?
     var homeWarmQuality: Int?
     var homeGeneration = UUID()
+    private var warmNextTask: Task<Void, Never>?
     @Published var homeCategory = "ALL"
     private var cloudResume: (Int, Double)?
     private var helper: Process?
     private var input: Pipe?
+    private var helperOutput: Pipe?
+    private var helperError: Pipe?
     private var base: URL?
     private var page = 1
     private var searched = ""
@@ -119,8 +127,16 @@ import AppKit
         self.base = bridgeURL; self.requestSession = session
         self.library = library ?? LocalLibrary()
         playerObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
-            guard player.currentItem?.status == .failed else { return }
-            Task { @MainActor [weak self] in self?.message = "此视频暂时无法播放，请尝试其他集数或剧集。" }
+            guard let item = player.currentItem, item.status == .failed || item.status == .readyToPlay else { return }
+            let failed = item.status == .failed
+            Task { @MainActor [weak self] in
+                guard let self, self.player.currentItem === item else { return }
+                if failed { self.handlePlaybackFailure() }
+                else {
+                    self.fallbackAttempts = 0
+                    self.playbackFailure = nil
+                }
+            }
         }
         // 画面尺寸在视频加载完成后才可用；宽高就绪后驱动容器在 16:9 与竖屏比例间切换。
         videoSizeObservation = player.observe(\.currentItem?.presentationSize, options: [.new, .initial]) { [weak self] player, _ in
@@ -146,14 +162,25 @@ import AppKit
         defer { busy = false }
         if base != nil { return }
         guard let resources else { return }
+        Diagnostics.shared.info("应用启动，准备辅助服务")
         let process = Process()
         process.executableURL = resources.appendingPathComponent("runtime/bin/java")
         process.arguments = ["--add-modules", "jdk.httpserver", "-cp", resources.appendingPathComponent("lib/*").path, "com.hongguotv.desktop.MainKt"]
-        let output = Pipe(), input = Pipe()
+        let output = Pipe(), input = Pipe(), errorOutput = Pipe()
         process.standardOutput = output
         process.standardInput = input
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errorOutput
         self.input = input
+        self.helperOutput = output
+        self.helperError = errorOutput
+        captureHelper(errorOutput, level: .warn)
+        process.terminationHandler = { [weak self] finished in
+            Diagnostics.shared.warn("辅助服务退出 status=\(finished.terminationStatus)")
+            Task { @MainActor [weak self] in
+                guard let self, !self.stopping, self.base != nil else { return }
+                self.message = "播放辅助服务已退出，请重新打开应用。"
+            }
+        }
         do {
             try process.run()
             helper = process
@@ -170,9 +197,25 @@ import AppKit
                 throw URLError(.cannotConnectToHost)
             }
             base = url
+            captureHelper(output, level: .info)
             message = "输入剧名，开始找剧"
+            Diagnostics.shared.info("辅助服务已就绪")
             if restoreSession { Task { await restoreAccount() } }
-        } catch { message = "客户端启动失败，请重新打开应用。"; shutdown() }
+        } catch {
+            Diagnostics.shared.error("辅助服务启动失败 \(error.localizedDescription)")
+            message = "客户端启动失败，请重新打开应用。"
+            shutdown()
+        }
+    }
+    /// 持续排空辅助进程输出，写入本机日志；管道不排空会让子进程阻塞。
+    private func captureHelper(_ pipe: Pipe, level: Diagnostics.Level) {
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
+            let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { return }
+            Diagnostics.shared.write("helper: \(clean)", level: level)
+        }
     }
     func request<T: Decodable>(_ path: String, _ parameters: [String: String], body: [String: Any]? = nil) async throws -> T {
         guard let base else { throw URLError(.cannotConnectToHost) }
@@ -186,7 +229,9 @@ import AppKit
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await requestSession.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else {
+            Diagnostics.shared.warn("请求失败 \(path) status=\(status)")
             throw NSError(domain: "Hongguo", code: 1, userInfo: [NSLocalizedDescriptionKey: (try? JSONDecoder().decode(BridgeError.self, from: data).error) ?? "请求失败，请重试。"])
         }
         return try JSONDecoder().decode(T.self, from: data)
@@ -197,7 +242,11 @@ import AppKit
         action = Task {
             defer {
                 busy = false
-                if let next = pendingHomeSeries, !stopping { pendingHomeSeries = nil; open(next, trial: true) }
+                if let retry = pendingFallback, !stopping {
+                    pendingFallback = nil
+                    play(retry.index, position: retry.position, autoplay: true, trial: retry.trial)
+                }
+                else if let next = pendingHomeSeries, !stopping { pendingHomeSeries = nil; open(next, trial: true) }
                 else if pendingTrial && !stopping { pendingTrial = false; play(0, trial: true) }
                 else if pendingResume && !stopping { pendingResume = false; resume() }
                 else if pendingNext && !stopping {
@@ -236,6 +285,9 @@ import AppKit
             if trial, let cached = self.homeWarmDetail, cached.series.id == series.id, self.homeWarmQuality == self.quality { detail = cached }
             else { detail = try await self.request("detail", ["id": series.id]) }
             self.saveProgress()
+            self.library.flush()
+            self.warmNextTask?.cancel(); self.warmNextTask = nil
+            self.activeQuality = nil; self.fallbackAttempts = 0; self.playbackFailure = nil
             self.player.pause(); self.player.replaceCurrentItem(with: nil)
             self.videoSize = .zero
             self.activeSeries = nil; self.activeEpisodeID = nil; self.activeEpisodeIndex = nil
@@ -257,11 +309,29 @@ import AppKit
     }
     func play(_ index: Int, position: Double = 0, autoplay: Bool = true, trial: Bool = false) {
         guard let detail, detail.episodes.indices.contains(index) else { return }
-        let selectedQuality = quality
+        let preferred = activeQuality ?? quality
         perform {
             self.saveProgress()
+            self.library.flush()
+            self.playbackFailure = nil
             self.message = "正在准备第 \(index + 1) 集…"
-            let result: PlayResult = try await self.request("play", ["id": detail.episodes[index], "quality": String(selectedQuality)])
+            var attempt = preferred
+            var result: PlayResult?
+            while true {
+                do {
+                    result = try await self.request("play", ["id": detail.episodes[index], "quality": String(attempt)])
+                    break
+                } catch {
+                    // 只对清晰度/资源相关错误降级；断网、超时和主动取消直接交给界面提示。
+                    guard !Task.isCancelled, QualityFallback.shouldRetry(error),
+                          let lower = QualityFallback.next(after: attempt) else { throw error }
+                    attempt = lower
+                    self.activeQuality = lower
+                    self.fallbackAttempts += 1
+                    self.message = "当前清晰度不可用，正在尝试 \(lower)P…"
+                }
+            }
+            guard let result else { return }
             guard !Task.isCancelled else { return }
             guard let url = URL(string: result.url), url.host == "127.0.0.1" else { throw URLError(.badURL) }
             self.player.pause()
@@ -278,10 +348,64 @@ import AppKit
             self.saveProgress()
             self.message = "第 \(index + 1) 集 · \(result.quality)"
             if trial && self.section == "首页" { self.warmNextHome() }
+            self.warmNextEpisode()
         }
     }
+
+    /// 播放开始后延迟预取下一集开头；只占一个辅助服务缓存槽，失败不影响当前播放。
+    private func warmNextEpisode() {
+        warmNextTask?.cancel()
+        warmNextTask = nil
+        guard !preview, let detail, let index = episode, index + 1 < detail.episodes.count else { return }
+        let next = detail.episodes[index + 1]
+        let selected = activeQuality ?? quality
+        let series = detail.series.id
+        warmNextTask = Task {
+            do {
+                try await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, self.detail?.series.id == series, self.episode == index else { return }
+                let _: OperationResult = try await self.request("warm-episode", ["id": next, "quality": String(selected)])
+                Diagnostics.shared.info("已预取下一集 \(selected)P")
+            } catch {
+                // 预取是可选优化，失败时保留当前播放的缓冲。
+            }
+        }
+    }
+
+    /// 播放器解码失败时按 1080 → 720 → 480 自动降级，仍失败再提示手动重试。
+    private func handlePlaybackFailure() {
+        guard !stopping, let detail, let index = episode, detail.episodes.indices.contains(index) else { return }
+        let failed = activeQuality ?? quality
+        Diagnostics.shared.warn("播放失败 series=\(detail.series.id) episode=\(index + 1) quality=\(failed) \(playerErrorDescription())")
+        guard fallbackAttempts < QualityFallback.ladder.count - 1, let lower = QualityFallback.next(after: failed) else {
+            let text = "此视频暂时无法播放，请尝试其他集数或稍后重试。"
+            playbackFailure = text
+            message = text
+            return
+        }
+        fallbackAttempts += 1
+        activeQuality = lower
+        let now = CMTimeGetSeconds(player.currentTime())
+        let position = now.isFinite && now > 0 ? now : 0
+        message = "当前清晰度无法播放，正在尝试 \(lower)P…"
+        if busy { pendingFallback = (index, position, activeTrial) }
+        else { play(index, position: position, trial: activeTrial) }
+    }
+
+    func retryPlayback() {
+        guard let index = episode else { return }
+        playbackFailure = nil
+        fallbackAttempts = 0
+        let now = CMTimeGetSeconds(player.currentTime())
+        play(index, position: now.isFinite && now > 0 ? now : 0, trial: activeTrial)
+    }
+
+    private func playerErrorDescription() -> String {
+        guard let error = player.currentItem?.error as NSError? else { return "no-error" }
+        return "\(error.domain)#\(error.code)"
+    }
     func watchFull() {
-        preview = false; activeTrial = false; saveProgress()
+        preview = false; activeTrial = false; saveProgress(); library.flush()
         let current = player.currentTime().seconds, duration = player.currentItem?.duration.seconds ?? 0
         if duration.isFinite && duration > 0 && current >= duration - 0.5 { play(episode ?? 0) }
         else if player.currentItem != nil { player.playImmediately(atRate: speed) }
@@ -335,20 +459,37 @@ import AppKit
         if player.rate > 0 { player.rate = value }
     }
     func changeQuality(_ value: Int) {
-        guard [480, 720, 1080].contains(value) else { return }
+        guard QualityFallback.ladder.contains(value) else { return }
         quality = value; UserDefaults.standard.set(value, forKey: "playbackQuality")
+        activeQuality = nil; fallbackAttempts = 0; playbackFailure = nil
+        warmNextTask?.cancel(); warmNextTask = nil
         if let episode { play(episode, position: CMTimeGetSeconds(player.currentTime()), autoplay: player.rate > 0, trial: activeTrial) }
     }
 
     func shutdown() {
         comments.clear(); commentThread.clear(); danmaku.clear(); fullscreenPlayback.close(); homeWarmTask?.cancel(); homeWarmDetail = nil; pendingHomeSeries = nil
-        stopping = true; pendingNext = false; pendingTrial = false; pendingResume = false; relatedTask?.cancel(); loginTask?.cancel(); uploadTask?.cancel(); cloudTask?.cancel()
-        saveProgress(); action?.cancel()
+        warmNextTask?.cancel(); warmNextTask = nil
+        stopping = true; pendingNext = false; pendingTrial = false; pendingResume = false; pendingFallback = nil; relatedTask?.cancel(); loginTask?.cancel(); uploadTask?.cancel(); cloudTask?.cancel()
+        saveProgress(); library.flushSync(); action?.cancel()
+        Diagnostics.shared.info("应用退出")
+        Diagnostics.shared.flush()
         if let progressObserver { player.removeTimeObserver(progressObserver); self.progressObserver = nil }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
         videoSizeObservation?.invalidate(); videoSizeObservation = nil
         player.pause(); player.replaceCurrentItem(with: nil)
+        helperOutput?.fileHandleForReading.readabilityHandler = nil
+        helperError?.fileHandleForReading.readabilityHandler = nil
+        helperOutput = nil
+        helperError = nil
         try? input?.fileHandleForWriting.close()
-        helper?.terminate(); helper = nil
+        helper?.terminate()
+        helper = nil
+    }
+
+    /// 复制版本、系统与最近日志到剪贴板，方便排查问题；不包含账号凭据。
+    func copyDiagnostics() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Diagnostics.shared.summary(), forType: .string)
+        message = "诊断信息已复制，可粘贴给开发者。"
     }
 }

@@ -98,6 +98,17 @@ fun main() {
                     synchronized(lock) { warmed?.video?.close();warmed=WarmClip(episode,quality,stream.quality,clip) }
                     json(exchange,JSONObject().put("series",detail.series.toJson()).put("episodes",JSONArray(detail.episodes)))
                 }
+                "warm-episode" -> synchronized(warmLock) {
+                    val quality=query["quality"]?.toInt() ?: 1080
+                    require(quality in setOf(480,720,1080))
+                    val episode=query["id"].orEmpty()
+                    require(episode.isNotEmpty())
+                    val stream=repository.stream(episode,quality)
+                    val clip=RemoteVideo(repository.http,stream)
+                    try { clip.warm(2*1024*1024) } catch(problem: Exception) { clip.close();throw problem }
+                    synchronized(lock) { warmed?.video?.close();warmed=WarmClip(episode,quality,stream.quality,clip) }
+                    json(exchange,JSONObject().put("ok",true))
+                }
                 "play" -> {
                     val quality=query["quality"]?.toInt() ?: 1080
                     require(quality in setOf(480,720,1080))
@@ -148,7 +159,9 @@ fun main() {
                 }
                 else -> exchange.sendResponseHeaders(404,-1)
             }
-        } catch(_: Exception) {
+        } catch(problem: Exception) {
+            // 只记录异常类型与调用栈，不输出可能含签名或账号信息的异常消息。
+            System.err.println("请求失败: ${describe(problem)}")
             runCatching { json(exchange,JSONObject().put("error","请求失败，请重试；若持续失败，请检查网络或更新客户端。"),502) }
         } finally { exchange.close() }
     }
@@ -165,4 +178,11 @@ fun main() {
     // Closing the native app's stdin tears down the helper and its playback requests.
     while(System.`in`.read()!=-1) { }
     kotlin.system.exitProcess(0)
+}
+
+/** 只暴露异常类型与调用位置，避免把可能含签名或账号的异常消息写入日志。 */
+private fun describe(problem: Throwable): String {
+    val chain=generateSequence(problem) { it.cause }.take(4).joinToString(" <- ") { it.javaClass.simpleName }
+    val frames=problem.stackTrace.take(6).joinToString(" | ") { it.toString() }
+    return chain+" @ "+frames
 }
