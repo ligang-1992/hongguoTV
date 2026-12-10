@@ -140,7 +140,7 @@ private struct FullscreenSurface: View {
                     Spacer()
                     VStack(spacing: 16) {
                         Slider(value: Binding(get: { min(playback.position, max(1, playback.duration)) }, set: { value in
-                            playback.player.seek(to: CMTime(seconds: value, preferredTimescale: 600)); playback.revealControls()
+                            playback.player.seek(to: CMTime(seconds: value, preferredTimescale: 600)); if let model = playback.model { model.refreshNowPlaying() }; playback.revealControls()
                         }), in: 0...max(1, playback.duration))
                         HStack(spacing: 20) {
                             Button { playback.togglePlayback() } label: { Image(systemName: playback.playing ? "pause.fill" : "play.fill").font(.title2) }
@@ -263,6 +263,9 @@ private struct FullscreenEpisodes: View {
         controlsStyle = .inline
         showsFullScreenToggleButton = false
         videoGravity = .resizeAspect
+        // 主播放器原生控制条提供画中画按钮；全屏由独立窗口承载。
+        allowsPictureInPicturePlayback = true
+        pictureInPictureDelegate = self
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
     override func viewDidMoveToWindow() {
@@ -292,6 +295,15 @@ private struct FullscreenEpisodes: View {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
     }
     func detach() { removeKeyMonitor(); fullscreenPlayback?.close(); fullscreenPlayback = nil; player = nil }
+}
+
+extension AutoHidingPlayerView: AVPlayerViewPictureInPictureDelegate {
+    nonisolated func playerViewDidStartPicture(inPicture playerView: AVPlayerView) {
+        Task { @MainActor [weak self] in self?.model?.pictureInPicture = true }
+    }
+    nonisolated func playerViewDidStopPicture(inPicture playerView: AVPlayerView) {
+        Task { @MainActor [weak self] in self?.model?.pictureInPicture = false }
+    }
 }
 struct NativePlayer: NSViewRepresentable {
     let player: AVPlayer

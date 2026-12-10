@@ -21,6 +21,7 @@ import AVKit
         playback.close()
         let view = AutoHidingPlayerView(frame: .zero)
         assert(!view.showsFullScreenToggleButton)
+        assert(view.allowsPictureInPicturePlayback, "主播放器需要画中画入口")
         view.attach(playback.player); view.detach()
 
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

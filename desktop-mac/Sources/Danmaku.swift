@@ -193,7 +193,7 @@ struct DanmakuOverlay: View {
     @State private var animating = false
     private let textures = DanmakuTextureCache.shared
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !danmaku.enabled || !animating)) { _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !danmaku.enabled || !animating || model.pictureInPicture)) { _ in
             let time = anchorMedia + (CACurrentMediaTime() - anchorHost) * anchorRate
             let rows = danmaku.visible(at: time).compactMap { row -> (lane: Int, texture: DanmakuTextureCache.Texture, startMS: Int)? in
                 guard let texture = textures.texture(for: row.item.text) else { return nil }
@@ -208,6 +208,7 @@ struct DanmakuOverlay: View {
                 }
             }
         }.clipped().allowsHitTesting(false).accessibilityHidden(true)
+            .opacity(model.pictureInPicture ? 0 : 1)
             .task(id: model.commentKey) {
                 // Network prefetch is independent of animation. It needs only four checks per second.
                 while !Task.isCancelled {
