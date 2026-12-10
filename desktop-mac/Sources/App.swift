@@ -22,6 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     Button("下一部") { model.moveRecommendation(1) }.keyboardShortcut(.downArrow, modifiers: []).disabled(!model.preview || model.busy)
                     Button("快退 10 秒") { model.skipPlayback(-10) }.keyboardShortcut(.leftArrow, modifiers: []).disabled(!model.showDetail)
                     Button("快进 10 秒") { model.skipPlayback(10) }.keyboardShortcut(.rightArrow, modifiers: []).disabled(!model.showDetail)
+                    Divider()
+                    Button("上一集") { model.skipEpisode(-1) }.keyboardShortcut("[", modifiers: .command)
+                        .disabled(model.preview || model.episode == nil || model.busy)
+                    Button("下一集") { model.skipEpisode(1) }.keyboardShortcut("]", modifiers: .command)
+                        .disabled(model.preview || model.episode == nil || model.busy)
                 }
                 CommandMenu("外观") {
                     Button(model.appearance == "system" ? "✓ 跟随系统" : "跟随系统") { model.appearance = "system" }
