@@ -60,7 +60,7 @@ struct ContentView: View {
                 } else { libraryView }
                 Divider()
                 HStack(spacing: 10) {
-                    if model.busy || model.cloudLoading { ProgressView().controlSize(.small) }
+                    if model.busy || model.playbackBusy || model.cloudLoading { ProgressView().controlSize(.small) }
                     Text(library.error ?? model.message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     if let account = model.account { Label(account.nickname ?? "已登录", systemImage: "person.crop.circle").font(.caption).foregroundStyle(.secondary) }
@@ -204,7 +204,7 @@ struct PlaybackFailureBanner: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 Text(failure).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer(minLength: 0)
-                Button("重试") { model.retryPlayback() }.controlSize(.small).disabled(model.busy)
+                Button("重试") { model.retryPlayback() }.controlSize(.small).disabled(model.playbackBusy)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
@@ -238,9 +238,9 @@ struct EpisodeView: View {
                 if model.preview {
                     Button("上一部") { model.moveRecommendation(-1) }.disabled(model.busy)
                     Button("下一部") { model.moveRecommendation(1) }.disabled(model.busy)
-                    Button("观看全集") { model.watchFull() }.disabled(model.busy)
+                    Button("观看全集") { model.watchFull() }.disabled(model.playbackBusy)
                 } else if let episode = model.episode {
-                    Button("下一集") { model.play(episode + 1) }.disabled(model.busy || episode + 1 >= detail.episodes.count)
+                    Button("下一集") { model.play(episode + 1) }.disabled(model.playbackBusy || episode + 1 >= detail.episodes.count)
                 }
             }
             ScrollViewReader { proxy in
@@ -255,7 +255,7 @@ struct EpisodeView: View {
                             .cornerRadius(12)
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                         HStack(spacing: 12) {
-                            Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
+                            Button(model.resumeLabel) { model.resume() }.disabled(model.playbackBusy)
                             DanmakuControl(danmaku: model.danmaku)
                             Menu("收藏") {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
@@ -267,7 +267,7 @@ struct EpisodeView: View {
                             }
                             Menu("\(String(model.quality))P") {
                                 ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
-                            }.disabled(model.busy)
+                            }.disabled(model.playbackBusy)
                         }.controlSize(.small)
                         PlaybackFailureBanner(model: model)
                         CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true, embedded: true)
@@ -296,7 +296,7 @@ struct EpisodeView: View {
                                     Button { model.play(pageStart + offset) } label: {
                                         Text("\(pageStart + offset + 1)").font(.body).frame(width: 34, height: 22)
                                     }.buttonStyle(.bordered)
-                                        .tint(model.episode == pageStart + offset ? .orange : .gray).disabled(model.busy)
+                                        .tint(model.episode == pageStart + offset ? .orange : .gray).disabled(model.playbackBusy)
                                 } else {
                                     // 末组不足一页时补透明占位，保持选集高度稳定，避免翻页时外层滚动位置跳动。
                                     Color.clear.frame(width: 34, height: 22)

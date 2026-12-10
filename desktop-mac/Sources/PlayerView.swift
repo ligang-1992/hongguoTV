@@ -175,7 +175,7 @@ private struct FullscreenFailure: View {
             VStack(spacing: 14) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange)
                 Text(failure).font(.callout).multilineTextAlignment(.center).frame(maxWidth: 420)
-                Button("重试") { model.retryPlayback() }.disabled(model.busy)
+                Button("重试") { model.retryPlayback() }.disabled(model.playbackBusy)
             }
             .padding(28)
             .background(RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.78)))
@@ -204,7 +204,7 @@ private struct FullscreenSettings: View {
             Button("选集") { playback.panelOpen.toggle(); playback.commentsOpen = false; playback.revealControls() }
             Menu("\(String(model.quality))P") {
                 ForEach([480,720,1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality); playback.revealControls() } }
-            }.disabled(model.busy)
+            }.disabled(model.playbackBusy)
             Menu("\(model.speed, specifier: "%g")×") {
                 ForEach([Float(0.5),0.75,1,1.25,1.5,2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed); playback.revealControls() } }
             }
@@ -238,7 +238,7 @@ private struct FullscreenEpisodes: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 55))], spacing: 12) {
                     ForEach(EpisodeRange.start(displayPage)..<EpisodeRange.end(displayPage, count: count), id: \.self) { index in
                         Button("\(index + 1)") { model.play(index); playback.panelOpen = false; playback.revealControls() }
-                            .buttonStyle(.bordered).tint(model.episode == index ? .orange : .gray).disabled(model.busy)
+                            .buttonStyle(.bordered).tint(model.episode == index ? .orange : .gray).disabled(model.playbackBusy)
                     }
                 }
             }

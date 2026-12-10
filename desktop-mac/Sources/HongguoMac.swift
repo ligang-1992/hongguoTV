@@ -8,6 +8,8 @@ import AppKit
     @Published var rows: [Series] = []
     @Published var detail: Detail?
     @Published var busy = true
+    /// 只串行化会替换播放器的操作（切集、切清晰度、试播切换），不被目录/搜索加载阻塞。
+    @Published var playbackBusy = false
     @Published var message = "正在启动…"
     @Published var episode: Int?
     @Published var hasMore = false
@@ -125,6 +127,7 @@ import AppKit
     private var page = 1
     private var searched = ""
     private var action: Task<Void, Never>?
+    private var playbackAction: Task<Void, Never>?
     private var playerObservation: NSKeyValueObservation?
     private let requestSession: URLSession
 
@@ -165,7 +168,7 @@ import AppKit
                 guard let self, item === self.player.currentItem else { return }
                 self.saveProgress(completed: true)
                 if !self.activeTrial && self.autoNext, let index = self.episode, let detail = self.detail, index + 1 < detail.episodes.count {
-                    if self.busy { self.pendingNext = true } else { self.play(index + 1) }
+                    if self.playbackBusy { self.pendingNext = true } else { self.play(index + 1) }
                 } else { self.message = "本集播放结束" }
             }
         }
@@ -255,16 +258,31 @@ import AppKit
         action = Task {
             defer {
                 busy = false
-                if let retry = pendingFallback, !stopping {
-                    pendingFallback = nil
-                    play(retry.index, position: retry.position, autoplay: true, trial: retry.trial)
-                }
-                else if let next = pendingHomeSeries, !stopping { pendingHomeSeries = nil; open(next, trial: true) }
+                if let next = pendingHomeSeries, !stopping { pendingHomeSeries = nil; open(next, trial: true) }
                 else if pendingTrial && !stopping { pendingTrial = false; play(0, trial: true) }
                 else if pendingResume && !stopping { pendingResume = false; resume() }
-                else if pendingNext && !stopping {
-                    pendingNext = false
-                    if let episode { play(episode + 1) }
+            }
+            do { try await body() }
+            catch { if !Task.isCancelled { message = error.localizedDescription } }
+        }
+    }
+
+    /// 播放器操作使用独立队列：目录、搜索或评论加载时仍能切集和换清晰度。
+    private func performPlayback(_ body: @escaping @MainActor () async throws -> Void) {
+        guard !playbackBusy, !stopping else { return }
+        playbackBusy = true
+        playbackAction = Task {
+            defer {
+                playbackBusy = false
+                playbackAction = nil
+                if !stopping {
+                    if let retry = pendingFallback {
+                        pendingFallback = nil
+                        play(retry.index, position: retry.position, autoplay: true, trial: retry.trial)
+                    } else if pendingNext {
+                        pendingNext = false
+                        if let episode { play(episode + 1) }
+                    }
                 }
             }
             do { try await body() }
@@ -291,6 +309,7 @@ import AppKit
         }
     }
     func open(_ series: Series, trial: Bool = false) {
+        guard !playbackBusy else { message = "正在切换剧集，请稍候再试"; return }
         perform {
             self.comments.clear(); self.commentThread.clear(); self.danmaku.clear()
             self.message = "正在读取剧集…"
@@ -323,7 +342,7 @@ import AppKit
     func play(_ index: Int, position: Double = 0, autoplay: Bool = true, trial: Bool = false) {
         guard let detail, detail.episodes.indices.contains(index) else { return }
         let preferred = activeQuality ?? quality
-        perform {
+        performPlayback {
             self.saveProgress()
             self.library.flush()
             self.playbackFailure = nil
@@ -439,8 +458,8 @@ import AppKit
             message = delta < 0 ? "已经是第 1 集" : "已经是最后一集"
             return
         }
-        guard !busy else {
-            message = "正在准备播放，请稍候再切集"
+        guard !playbackBusy else {
+            message = "正在切换剧集，请稍候再试"
             return
         }
         play(target)
@@ -541,6 +560,7 @@ import AppKit
         comments.clear(); commentThread.clear(); danmaku.clear(); fullscreenPlayback.close(); homeWarmTask?.cancel(); homeWarmDetail = nil; pendingHomeSeries = nil
         warmNextTask?.cancel(); warmNextTask = nil
         stopping = true; pendingNext = false; pendingTrial = false; pendingResume = false; pendingFallback = nil; relatedTask?.cancel(); loginTask?.cancel(); uploadTask?.cancel(); cloudTask?.cancel()
+        playbackAction?.cancel(); playbackAction = nil; playbackBusy = false
         saveProgress(); library.flushSync(); action?.cancel()
         Diagnostics.shared.info("应用退出")
         Diagnostics.shared.flush()

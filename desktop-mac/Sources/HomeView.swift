@@ -78,7 +78,7 @@ struct HomeFeedView: View {
                             Text(detail.series.description).foregroundStyle(.secondary).lineLimit(8)
                             Button { model.watchFull() } label: {
                                 Label("观看全集 · 共 \(detail.episodes.count) 集", systemImage: "play.fill").frame(maxWidth: .infinity)
-                            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.busy)
+                            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.playbackBusy)
                             Menu("收藏作品") {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }

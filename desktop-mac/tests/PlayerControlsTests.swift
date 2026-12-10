@@ -38,10 +38,20 @@ import AVKit
         model.episode = 2; model.message = ""
         model.skipEpisode(1)
         assert(model.message == "已经是最后一集", "Last episode must refuse to skip forward")
-        model.episode = 1; model.busy = true; model.message = ""
+        model.episode = 1; model.playbackBusy = true; model.message = ""
         model.skipEpisode(1)
-        assert(model.message == "正在准备播放，请稍候再切集", "Busy must not start another episode request")
-        model.busy = false; model.preview = true; model.message = ""
+        assert(model.message == "正在切换剧集，请稍候再试", "Switching must not overlap another playback request")
+        model.playbackBusy = false
+        // 目录加载使用 busy，不应再阻塞切集。
+        model.episode = 0; model.busy = true; model.message = ""
+        model.skipEpisode(1)
+        assert(model.message != "正在切换剧集，请稍候再试", "Catalog loading must not block episode switching")
+        for _ in 0..<100 {
+            if !model.playbackBusy { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        model.busy = false
+        model.preview = true; model.message = ""
         model.skipEpisode(1)
         assert(model.message.isEmpty, "Trial mode keeps up/down for related works, not episode skip")
         print("Complete full-screen HUD hiding, reveal and cleanup: PASS")

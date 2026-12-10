@@ -218,7 +218,7 @@ struct DanmakuOverlay: View {
                     if position.isFinite && (rate != anchorRate || abs(position - (anchorMedia + (host - anchorHost) * anchorRate)) > 0.15) {
                         anchorMedia = position; anchorHost = host; anchorRate = rate
                     }
-                    if !model.busy, let detail = model.detail, let index = model.episode, detail.episodes.indices.contains(index) {
+                    if !model.playbackBusy, let detail = model.detail, let index = model.episode, detail.episodes.indices.contains(index) {
                         danmaku.update(series: detail.series.id, episode: detail.episodes[index], time: position, duration: model.player.currentItem?.duration.seconds ?? 0)
                     }
                     do { try await Task.sleep(nanoseconds: 250_000_000) } catch { break }
