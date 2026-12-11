@@ -436,8 +436,9 @@ import AppKit
             }
             guard let result else { return }
             guard !Task.isCancelled else { return }
-            guard let url = URL(string: result.url),
-                  (result.direct == true || url.host == "127.0.0.1") else { throw URLError(.badURL) }
+            guard let url = URL(string: result.url) else { throw URLError(.badURL) }
+            let isDirect = result.direct == true && PlaybackCoordinator.shared.shouldDirect(url: url, hasKey: false)
+            guard isDirect || url.host == "127.0.0.1" else { throw URLError(.badURL) }
             self.player.pause()
             self.danmaku.clear()
             self.videoSize = .zero
@@ -465,17 +466,7 @@ import AppKit
 
     /// 参考 MyDouyin：短/小视频尽快起播，长视频或 4K 再扩大缓冲等待网络。
     private func tuneBuffer(_ item: AVPlayerItem) {
-        let seconds = item.duration.seconds
-        let size = item.presentationSize
-        let long = seconds.isFinite && seconds >= 300
-        let large = size.width * size.height >= 2560 * 1440
-        if long || large {
-            item.preferredForwardBufferDuration = 30
-            player.automaticallyWaitsToMinimizeStalling = true
-        } else {
-            item.preferredForwardBufferDuration = 3
-            player.automaticallyWaitsToMinimizeStalling = false
-        }
+        PlaybackCoordinator.shared.apply(to: item, player: player)
     }
 
     private func playbackAsset(url: URL, headers: [String: String]?) -> AVURLAsset {

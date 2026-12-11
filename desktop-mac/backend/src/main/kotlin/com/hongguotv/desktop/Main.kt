@@ -2,6 +2,7 @@
 package com.hongguotv.desktop
 
 import com.hongguotv.core.*
+import com.hongguotv.shared.playback.PrewarmPolicy
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import org.json.JSONArray
@@ -39,7 +40,7 @@ fun main() {
         synchronized(lock) {
             warmSlots.remove(warmKey(clip.episode,clip.quality))?.video?.close()
             warmSlots[warmKey(clip.episode,clip.quality)]=clip
-            while(warmSlots.size>3) {
+            while(warmSlots.size>PrewarmPolicy.MAX_SLOTS) {
                 val eldest=warmSlots.entries.first()
                 eldest.value.video?.close()
                 warmSlots.remove(eldest.key)
@@ -49,7 +50,7 @@ fun main() {
     fun takeWarm(episode:String,quality:Int):WarmClip? =
         synchronized(lock) {
             val clip=warmSlots.remove(warmKey(episode,quality)) ?: return@synchronized null
-            if(System.currentTimeMillis()-clip.createdAt>10*60*1000) {
+            if(System.currentTimeMillis()-clip.createdAt>PrewarmPolicy.TTL_MILLIS) {
                 clip.video?.close()
                 null
             } else clip

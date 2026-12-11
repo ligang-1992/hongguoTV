@@ -1,1 +1,1 @@
-plugins { kotlin("jvm") version "2.1.20" apply false }
+plugins { kotlin("jvm") version "2.1.20" apply false; kotlin("multiplatform") version "2.1.20" apply false }
