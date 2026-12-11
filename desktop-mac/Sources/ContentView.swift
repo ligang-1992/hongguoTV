@@ -206,20 +206,23 @@ struct ContentView: View {
                     .frame(height: 225).frame(maxWidth: .infinity).clipped().cornerRadius(10)
                 Text(series.title).font(.headline).lineLimit(2).frame(height: 40, alignment: .topLeading)
                 Text(series.badge).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if let cloud, let index = cloud.episodeIndex { Text("账号看到第 \(index + 1) 集").font(.caption).foregroundStyle(.orange) }
-                else if let record = library.history(series.id) { Text(record.label).font(.caption).foregroundStyle(.orange) }
-                if let publish = cloud?.publishText { Text(publish).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                if model.section == "追更", let record = library.followRecord(series.id) {
-                    if let latest = model.followUpdates[series.id], latest > record.knownEpisodes {
-                        Text("更新至第 \(latest) 集").font(.caption).foregroundStyle(.orange)
-                    } else {
-                        Text("已追至第 \(record.knownEpisodes) 集").font(.caption).foregroundStyle(.secondary)
+                // 统一预留元数据区域，避免有的卡片有账号进度/发布时间、有的没有，导致同一行高度不一致。
+                VStack(alignment: .leading, spacing: 6) {
+                    if let cloud, let index = cloud.episodeIndex { Text("账号看到第 \(index + 1) 集").font(.caption).foregroundStyle(.orange) }
+                    else if let record = library.history(series.id) { Text(record.label).font(.caption).foregroundStyle(.orange) }
+                    if let publish = cloud?.publishText { Text(publish).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    if model.section == "追更", let record = library.followRecord(series.id) {
+                        if let latest = model.followUpdates[series.id], latest > record.knownEpisodes {
+                            Text("更新至第 \(latest) 集").font(.caption).foregroundStyle(.orange)
+                        } else {
+                            Text("已追至第 \(record.knownEpisodes) 集").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                }
-                if model.section == "榜单", let rank = model.rankPositions[series.id] {
-                    Text([rank.rank.map { "第 \($0) 名" } ?? "", rank.heat].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.orange)
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    if model.section == "榜单", let rank = model.rankPositions[series.id] {
+                        Text([rank.rank.map { "第 \($0) 名" } ?? "", rank.heat].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.orange)
+                    }
+                }.frame(height: 52, alignment: .topLeading)
+            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: 360, alignment: .top).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(model.busy).accessibilityLabel(series.title)
             .contextMenu {
                 Button(library.favorite(series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(series) }
