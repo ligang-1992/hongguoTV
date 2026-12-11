@@ -16,6 +16,7 @@ struct PlayResult: Decodable {
     let direct: Bool?
     let headers: [String: String]?
     let prepareMs: Int?
+    let total: Int64?
 }
 struct BridgeError: Decodable { let error: String }
 

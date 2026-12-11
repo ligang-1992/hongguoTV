@@ -165,7 +165,7 @@ fun main() {
                         val clip=cached.video ?: throw IllegalStateException("预热片段缺少视频源")
                         val id=UUID.randomUUID().toString()
                         synchronized(lock) { current?.second?.close();current=id to clip }
-                        json(exchange,JSONObject().put("url","http://127.0.0.1:${server.address.port}/$token/video?id=$id").put("quality",cached.actual).put("prepareMs",0))
+                        json(exchange,JSONObject().put("url","http://127.0.0.1:${server.address.port}/$token/video?id=$id").put("quality",cached.actual).put("total",clip.total).put("prepareMs",0))
                         return@createContext
                     }
                     val stream=repository.stream(query["id"].orEmpty(),quality)
@@ -179,7 +179,7 @@ fun main() {
                     try { clip.prepare(PrefetchPolicy.PREPARE_BYTES) } catch(problem: Exception) { clip.close();throw problem }
                     val id=UUID.randomUUID().toString()
                     synchronized(lock) { current?.second?.close();current=id to clip }
-                    json(exchange,JSONObject().put("url","http://127.0.0.1:${server.address.port}/$token/video?id=$id").put("quality",stream.quality).put("prepareMs",(System.nanoTime()-started)/1_000_000))
+                    json(exchange,JSONObject().put("url","http://127.0.0.1:${server.address.port}/$token/video?id=$id").put("quality",stream.quality).put("total",clip.total).put("prepareMs",(System.nanoTime()-started)/1_000_000))
                 }
                 "stop" -> { synchronized(lock) { current?.second?.close();current=null };clearWarm();json(exchange,JSONObject().put("ok",true)) }
                 "video" -> {

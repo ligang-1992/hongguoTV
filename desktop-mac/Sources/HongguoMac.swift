@@ -94,6 +94,7 @@ import AppKit
     /// 播放器时间控制状态，用于迷你播放器等非 AVPlayerView 控件刷新按钮。
     @Published var playing = false
     private var firstFrameObserver: Any?
+    private var resourceLoaderDelegate: DecryptResourceLoader?
     private var volumeObservation: NSKeyValueObservation?
     private var muteObservation: NSKeyValueObservation?
     lazy var miniPlayerController = MiniPlayerController()
@@ -442,7 +443,23 @@ import AppKit
             self.player.pause()
             self.danmaku.clear()
             self.videoSize = .zero
-            let item = AVPlayerItem(asset: self.playbackAsset(url: url, headers: result.headers))
+            let item: AVPlayerItem
+            let asset: AVURLAsset
+            if !isDirect,
+               let total = result.total,
+               total > 0,
+               UserDefaults.standard.bool(forKey: "macResourceLoader"),
+               let customURL = URL(string: "guoying-decrypt://video/\(UUID().uuidString)") {
+                let loader = DecryptResourceLoader(remoteURL: url, total: total)
+                asset = AVURLAsset(url: customURL, options: ["AVURLAssetUsesNoPersistentCacheKey": true])
+                asset.resourceLoader.setDelegate(loader, queue: loader.queue)
+                self.resourceLoaderDelegate = loader
+                Diagnostics.shared.info("实验启用 AVAssetResourceLoader 解密桥")
+            } else {
+                self.resourceLoaderDelegate = nil
+                asset = self.playbackAsset(url: url, headers: result.headers)
+            }
+            item = AVPlayerItem(asset: asset)
             item.preferredForwardBufferDuration = 3
             self.player.automaticallyWaitsToMinimizeStalling = false
             self.player.replaceCurrentItem(with: item)
