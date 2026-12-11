@@ -38,6 +38,7 @@ extension Model {
     func togglePlayback() {
         if player.rate > 0 { player.pause(); saveProgress(); library.flush() }
         else { player.playImmediately(atRate: speed) }
+        playing = player.rate > 0
         refreshNowPlaying()
     }
     func skipPlayback(_ seconds: Double) {
@@ -63,7 +64,13 @@ struct HomeFeedView: View {
             }
             if let detail = model.detail, model.showDetail {
                 HStack(alignment: .top, spacing: 24) {
-                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                    Group {
+                        if model.miniPlayer {
+                            MiniPlayerPlaceholder(model: model)
+                        } else {
+                            NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                        }
+                    }
                         .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                         .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                         .frame(maxWidth: .infinity)

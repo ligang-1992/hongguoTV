@@ -33,6 +33,17 @@ final class SleepBlocker {
     }
 }
 
+/// 播放音量与静音偏好；只保存 0…1 的音量和布尔静音状态。
+enum PlaybackPreferences {
+    static func volume(_ defaults: UserDefaults = .standard) -> Float {
+        let raw = (defaults.object(forKey: "playerVolume") as? NSNumber)?.floatValue ?? 1
+        return min(1, max(0, raw))
+    }
+    static func muted(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: "playerMuted")
+    }
+}
+
 /// 系统「正在播放」信息与媒体键控制。只暴露标题、集数、时长和进度，不包含账号信息。
 @MainActor final class NowPlayingCenter {
     struct Info: Equatable {

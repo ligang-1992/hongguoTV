@@ -304,7 +304,13 @@ struct EpisodeView: View {
                 ScrollView {
                     HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 12) {
-                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                        Group {
+                            if model.miniPlayer {
+                                MiniPlayerPlaceholder(model: model)
+                            } else {
+                                NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                            }
+                        }
                             .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                             .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                             .frame(maxWidth: .infinity)
@@ -322,6 +328,12 @@ struct EpisodeView: View {
                                 Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
                             }.buttonStyle(.borderless)
                                 .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
+                            Button { model.toggleMute() } label: {
+                                Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2")
+                            }.buttonStyle(.borderless).help(model.muted ? "取消静音" : "静音")
+                            Button { model.toggleMiniPlayer() } label: {
+                                Image(systemName: "rectangle.compress.vertical")
+                            }.buttonStyle(.borderless).help("迷你播放器")
                             Spacer(minLength: 0)
                             Menu("\(model.speed, specifier: "%g")×") {
                                 ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed) } }

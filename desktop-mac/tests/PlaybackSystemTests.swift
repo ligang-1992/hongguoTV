@@ -38,6 +38,20 @@ import MediaPlayer
         nowPlaying.update(nil)
         assert(center.nowPlayingInfo == nil && center.playbackState == .stopped)
         withExtendedLifetime(nowPlaying) {}
-        print("Now Playing payload, command enablement and sleep assertion lifecycle: PASS")
+
+        let suite = "PlaybackPreferencesTests." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { fatalError("Missing defaults suite") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        assert(PlaybackPreferences.volume(defaults) == 1, "未保存时音量为 1")
+        assert(!PlaybackPreferences.muted(defaults))
+        defaults.set(NSNumber(value: 0.35), forKey: "playerVolume")
+        assert(abs(PlaybackPreferences.volume(defaults) - 0.35) < 0.001)
+        defaults.set(NSNumber(value: 1.8), forKey: "playerVolume")
+        assert(PlaybackPreferences.volume(defaults) == 1, "音量上限为 1")
+        defaults.set(NSNumber(value: -0.2), forKey: "playerVolume")
+        assert(PlaybackPreferences.volume(defaults) == 0, "音量下限为 0")
+        defaults.set(true, forKey: "playerMuted")
+        assert(PlaybackPreferences.muted(defaults))
+        print("Now Playing payload, command enablement, sleep assertion and playback preferences: PASS")
     }
 }

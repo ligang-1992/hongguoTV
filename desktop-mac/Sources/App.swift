@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     Button("下一部") { model.moveRecommendation(1) }.keyboardShortcut(.downArrow, modifiers: []).disabled(!model.preview || model.busy)
                     Button("快退 10 秒") { model.skipPlayback(-10) }.keyboardShortcut(.leftArrow, modifiers: []).disabled(!model.showDetail)
                     Button("快进 10 秒") { model.skipPlayback(10) }.keyboardShortcut(.rightArrow, modifiers: []).disabled(!model.showDetail)
+                    Button(model.muted ? "取消静音" : "静音") { model.toggleMute() }
+                    Button(model.miniPlayer ? "关闭迷你播放器" : "迷你播放器") { model.toggleMiniPlayer() }
+                        .keyboardShortcut("p", modifiers: [.command, .option])
+                        .disabled(model.detail == nil)
                     Divider()
                     Button("上一集") { model.skipEpisode(-1) }.keyboardShortcut("[", modifiers: .command)
                         .disabled(model.preview || model.episode == nil || model.playbackBusy)

@@ -23,6 +23,7 @@ private final class PlaybackWindow: NSWindow {
     var isOpen: Bool { window != nil }
     init(player: AVPlayer, model: Model? = nil) { self.player = player; self.model = model; super.init() }
     func show() {
+        model?.closeMiniPlayer()
         guard window == nil else { window?.makeKeyAndOrderFront(nil); return }
         let now = player.currentTime().seconds, length = player.currentItem?.duration.seconds ?? 0
         position = now.isFinite ? max(0, now) : 0
@@ -60,6 +61,7 @@ private final class PlaybackWindow: NSWindow {
                 return nil
             }
             if event.type == .keyDown && event.keyCode == 49 { self.togglePlayback(); return nil }
+            if event.type == .keyDown && event.keyCode == 46 { self.model?.toggleMute(); self.revealControls(); return nil }
             self.revealControls()
             return event
         }
@@ -107,7 +109,7 @@ private final class PlaybackWindow: NSWindow {
     }
 }
 
-private struct CleanVideo: NSViewRepresentable {
+struct CleanVideo: NSViewRepresentable {
     let player: AVPlayer
     var model: Model? = nil
     func makeNSView(context: Context) -> AVPlayerView {
@@ -202,6 +204,10 @@ private struct FullscreenSettings: View {
             DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
             Button("评论") { playback.commentsOpen.toggle(); playback.panelOpen = false; playback.revealControls() }
             Button("选集") { playback.panelOpen.toggle(); playback.commentsOpen = false; playback.revealControls() }
+            Button { model.toggleMute() } label: {
+                Label(model.muted ? "取消静音" : "静音", systemImage: model.muted ? "speaker.slash.fill" : "speaker.wave.2")
+            }
+            Button("迷你播放") { model.toggleMiniPlayer() }
             Menu("\(String(model.quality))P") {
                 ForEach([480,720,1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality); playback.revealControls() } }
             }.disabled(model.playbackBusy)

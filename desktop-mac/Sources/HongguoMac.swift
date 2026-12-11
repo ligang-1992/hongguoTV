@@ -88,6 +88,13 @@ import AppKit
     @Published var followMessage = ""
     var followTask: Task<Void, Never>?
     var followCheckedAt: Date? = UserDefaults.standard.object(forKey: "followCheckedAt") as? Date
+    @Published private(set) var muted = PlaybackPreferences.muted()
+    @Published var miniPlayer = false
+    /// 播放器时间控制状态，用于迷你播放器等非 AVPlayerView 控件刷新按钮。
+    @Published var playing = false
+    private var volumeObservation: NSKeyValueObservation?
+    private var muteObservation: NSKeyValueObservation?
+    lazy var miniPlayerController = MiniPlayerController()
     // 外观偏好：system 跟随系统、dark 深色、light 浅色，默认深色保持原有观感
     @Published var appearance: String = UserDefaults.standard.string(forKey: "appearance") ?? "dark" {
         didSet { UserDefaults.standard.set(appearance, forKey: "appearance") }
@@ -150,6 +157,15 @@ import AppKit
         self.library = library ?? LocalLibrary()
         self.searchHistory = searchHistory ?? SearchHistory()
         self.danmakuSettings = danmakuSettings ?? DanmakuSettings()
+        player.volume = PlaybackPreferences.volume()
+        player.isMuted = PlaybackPreferences.muted()
+        volumeObservation = player.observe(\.volume, options: [.new]) { player, _ in
+            UserDefaults.standard.set(player.volume, forKey: "playerVolume")
+        }
+        muteObservation = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
+            UserDefaults.standard.set(player.isMuted, forKey: "playerMuted")
+            Task { @MainActor [weak self] in self?.muted = player.isMuted }
+        }
         playerObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
             guard let item = player.currentItem, item.status == .failed || item.status == .readyToPlay else { return }
             let failed = item.status == .failed
@@ -493,6 +509,7 @@ import AppKit
 
     private func handleTimeControl(_ status: AVPlayer.TimeControlStatus) {
         // 缓冲时仍算作播放意图，避免系统在等待时休眠。
+        playing = status != .paused && player.currentItem != nil
         sleepBlocker.setActive(status != .paused && player.currentItem != nil)
         refreshNowPlaying()
     }
@@ -567,6 +584,11 @@ import AppKit
         if player.rate > 0 { player.rate = value }
         refreshNowPlaying()
     }
+    func toggleMute() {
+        player.isMuted.toggle()
+        muted = player.isMuted
+        refreshNowPlaying()
+    }
     func changeQuality(_ value: Int) {
         guard QualityFallback.ladder.contains(value) else { return }
         quality = value; UserDefaults.standard.set(value, forKey: "playbackQuality")
@@ -577,6 +599,7 @@ import AppKit
 
     func shutdown() {
         comments.clear(); commentThread.clear(); danmaku.clear(); fullscreenPlayback.close(); homeWarmTask?.cancel(); homeWarmDetail = nil; pendingHomeSeries = nil
+        if miniPlayer { miniPlayerController.close() }
         warmNextTask?.cancel(); warmNextTask = nil
         stopping = true; pendingNext = false; pendingTrial = false; pendingResume = false; pendingFallback = nil; relatedTask?.cancel(); loginTask?.cancel(); uploadTask?.cancel(); cloudTask?.cancel()
         playbackAction?.cancel(); playbackAction = nil; playbackBusy = false
@@ -587,6 +610,8 @@ import AppKit
         if let progressObserver { player.removeTimeObserver(progressObserver); self.progressObserver = nil }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
         timeControlObservation?.invalidate(); timeControlObservation = nil
+        volumeObservation?.invalidate(); volumeObservation = nil
+        muteObservation?.invalidate(); muteObservation = nil
         sleepBlocker.setActive(false)
         pictureInPicture = false
         nowPlaying?.update(nil)
