@@ -89,6 +89,7 @@ import AppKit
     var followTask: Task<Void, Never>?
     var followCheckedAt: Date? = UserDefaults.standard.object(forKey: "followCheckedAt") as? Date
     @Published private(set) var muted = PlaybackPreferences.muted()
+    @Published var volume = PlaybackPreferences.volume()
     @Published var miniPlayer = false
     /// 播放器时间控制状态，用于迷你播放器等非 AVPlayerView 控件刷新按钮。
     @Published var playing = false
@@ -157,10 +158,11 @@ import AppKit
         self.library = library ?? LocalLibrary()
         self.searchHistory = searchHistory ?? SearchHistory()
         self.danmakuSettings = danmakuSettings ?? DanmakuSettings()
-        player.volume = PlaybackPreferences.volume()
+        player.volume = volume
         player.isMuted = PlaybackPreferences.muted()
-        volumeObservation = player.observe(\.volume, options: [.new]) { player, _ in
+        volumeObservation = player.observe(\.volume, options: [.new]) { [weak self] player, _ in
             UserDefaults.standard.set(player.volume, forKey: "playerVolume")
+            Task { @MainActor [weak self] in self?.volume = player.volume }
         }
         muteObservation = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
             UserDefaults.standard.set(player.isMuted, forKey: "playerMuted")
@@ -588,6 +590,11 @@ import AppKit
         player.isMuted.toggle()
         muted = player.isMuted
         refreshNowPlaying()
+    }
+    func setVolume(_ value: Float) {
+        let clamped = min(1, max(0, value))
+        volume = clamped
+        player.volume = clamped
     }
     func changeQuality(_ value: Int) {
         guard QualityFallback.ladder.contains(value) else { return }

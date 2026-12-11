@@ -78,7 +78,7 @@ struct HomeFeedView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                         .overlay(alignment: .bottom) {
-                            if !model.miniPlayer { PlayerProgressBar(model: model) }
+                            if !model.miniPlayer { PlayerControlsOverlay(model: model) }
                         }
                         // 外层只负责占满可用宽度，画面容器保持贴合视频比例。
                         .frame(maxWidth: .infinity)

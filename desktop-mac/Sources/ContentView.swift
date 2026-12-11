@@ -332,7 +332,7 @@ struct EpisodeView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                                 .overlay(alignment: .bottom) {
-                                    if !model.miniPlayer { PlayerProgressBar(model: model) }
+                                    if !model.miniPlayer { PlayerControlsOverlay(model: model) }
                                 }
                                 // 外层只负责占满列宽，不再把背景撑到画面之外。
                                 .frame(maxWidth: .infinity)
@@ -350,9 +350,6 @@ struct EpisodeView: View {
                                 Button { model.toggleFollow(detail) } label: {
                                     Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
                                 }.help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
-                                Button { model.toggleMute() } label: {
-                                    Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2")
-                                }.help(model.muted ? "取消静音" : "静音")
                                 Button { model.toggleMiniPlayer() } label: {
                                     Image(systemName: "rectangle.compress.vertical")
                                 }.help("迷你播放器")

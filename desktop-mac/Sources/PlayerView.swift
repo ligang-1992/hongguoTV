@@ -266,8 +266,8 @@ private struct FullscreenEpisodes: View {
     var fillsVideo = false
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        // 只用最小控制条，贴在画面底部，不遮挡大面积视频。
-        controlsStyle = .minimal
+        // 默认由自定义底部控制条承载播放操作；迷你播放器可单独启用原生最小控制条。
+        controlsStyle = .none
         showsFrameSteppingButtons = false
         showsSharingServiceButton = false
         showsTimecodes = false
@@ -319,9 +319,10 @@ struct NativePlayer: NSViewRepresentable {
     let player: AVPlayer
     var model: Model? = nil
     var fillsVideo = false
+    var nativeControls = false
     func makeNSView(context: Context) -> AutoHidingPlayerView {
-        let view = AutoHidingPlayerView(frame: .zero); view.fillsVideo = fillsVideo; view.attach(player); view.model = model; return view
+        let view = AutoHidingPlayerView(frame: .zero); view.fillsVideo = fillsVideo; view.attach(player); view.model = model; view.controlsStyle = nativeControls ? .minimal : .none; return view
     }
-    func updateNSView(_ view: AutoHidingPlayerView, context: Context) { view.fillsVideo = fillsVideo; view.attach(player); view.model = model }
+    func updateNSView(_ view: AutoHidingPlayerView, context: Context) { view.fillsVideo = fillsVideo; view.attach(player); view.model = model; view.controlsStyle = nativeControls ? .minimal : .none }
     static func dismantleNSView(_ view: AutoHidingPlayerView, coordinator: ()) { view.detach() }
 }
