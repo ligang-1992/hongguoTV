@@ -13,8 +13,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class PlaybackDeviceRegistrationException(cause: Throwable? = null) :
     IOException("播放设备注册失败，请稍后重试", cause)
 
+/** 匿名播放身份的落盘接口；只允许保存设备 ID 和注册 Cookie，不保存账号信息。 */
+interface PlaybackDeviceStore {
+    fun load(): DeviceRegister.Registered?
+    fun save(device: DeviceRegister.Registered)
+}
+
 /** Anonymous playback identity. Register once, then keep the same identity across repositories. */
 class PlaybackDeviceSession(
+    private val store: PlaybackDeviceStore? = null,
     private val register: (OkHttpClient) -> DeviceRegister.Registered? = { http ->
         val body = DeviceRegister.payload(VendorConstants.device)
         val request = Request.Builder().url(DeviceRegister.url())
@@ -27,7 +34,7 @@ class PlaybackDeviceSession(
         RequestScope.execute(transport.newCall(request.build())) { response ->
             DeviceRegister.parse(cloudResponse(response), response.headers("Set-Cookie"))
         }
-    }
+    },
 ) {
     companion object {
         val shared = PlaybackDeviceSession()
@@ -81,7 +88,14 @@ class PlaybackDeviceSession(
             return it
         }
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("播放请求已取消")
-        return toProfile(registerDevice(http)).also { ready = it }
+        // 匿名设备身份可跨启动复用，避免每次冷启动都先注册一次设备。
+        runCatching { store?.load() }
+            .getOrNull()
+            ?.takeIf(::validDevice)
+            ?.let { device -> return toProfile(device).also { ready = it } }
+        val device = registerDevice(http)
+        runCatching { store?.save(device) }
+        return toProfile(device).also { ready = it }
     }
 
     /** 仅查看已注册身份，供后台准备使用，不触发网络注册。 */
@@ -111,6 +125,7 @@ class PlaybackDeviceSession(
                 return false
             }
         if (!validDevice(device)) return false
+        runCatching { store?.save(device) }
         cdid = UUID.randomUUID().toString()
         ready = toProfile(device)
         return true

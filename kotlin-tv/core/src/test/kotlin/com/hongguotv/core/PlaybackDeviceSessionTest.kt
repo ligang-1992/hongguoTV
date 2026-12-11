@@ -231,6 +231,26 @@ class PlaybackDeviceSessionTest {
     }
 
     @Test
+    fun cachedAnonymousDeviceSkipsRegistration() {
+        val saved = DeviceRegister.Registered("333", "444", cookies = mapOf("install_id" to "444"))
+        var registrations = 0
+        val store =
+            object : PlaybackDeviceStore {
+                override fun load() = saved
+                override fun save(device: DeviceRegister.Registered) = Unit
+            }
+        val session =
+            PlaybackDeviceSession(store) {
+                registrations++
+                null
+            }
+        val profile = session.profile(OkHttpClient())
+        assertEquals("333", profile.values["device_id"])
+        assertEquals("444", profile.values["iid"])
+        assertEquals(0, registrations)
+    }
+
+    @Test
     fun cancelledScopeDoesNotSendOrCacheRegistration() {
         var registrations = 0
         val http =
