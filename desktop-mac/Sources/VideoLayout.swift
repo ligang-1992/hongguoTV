@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import SwiftUI
 
-/// 播放容器比例：横版维持既有 16:9 观感，竖版按视频真实宽高比（常见 9:16）显示。
+/// 播放容器比例：按视频实际宽高比计算，横版不再固定 16:9，避免宽银幕或 4:3 画面上下/左右留黑。
 /// 尺寸未知（加载中或解析失败）时回退 16:9，避免布局在准备阶段来回跳动。
 enum VideoLayout {
     static let widescreen: CGFloat = 16.0 / 9.0
@@ -11,8 +11,8 @@ enum VideoLayout {
     }
 
     static func aspectRatio(width: CGFloat, height: CGFloat) -> CGFloat {
-        guard width > 0, height > 0 else { return widescreen }
-        return isPortrait(width: width, height: height) ? width / height : widescreen
+        guard width > 0, height > 0, width.isFinite, height.isFinite else { return widescreen }
+        return width / height
     }
 
     /// 竖屏容器在窗口中的最大高度：按可用高度取 62%，再夹在 480~720 之间。

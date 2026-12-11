@@ -10,12 +10,14 @@ import AVKit
         assert(!VideoLayout.isPortrait(width: 0, height: 1280), "无效尺寸不算竖版")
         print("未知尺寸回退 16:9: PASS")
 
-        // 横版维持既有 16:9 观感，即使真实宽高比略有差异
+        // 横版按视频真实宽高比，宽银幕和 4:3 都能贴合容器
         assert(!VideoLayout.isPortrait(width: 1920, height: 1080), "1920x1080 应判为横版")
-        assert(VideoLayout.aspectRatio(width: 1920, height: 1080) == 16.0 / 9.0, "横版维持 16:9")
+        assert(VideoLayout.aspectRatio(width: 1920, height: 1080) == 16.0 / 9.0, "1920x1080 为 16:9")
         assert(!VideoLayout.isPortrait(width: 1280, height: 720), "1280x720 应判为横版")
-        assert(VideoLayout.aspectRatio(width: 1280, height: 720) == 16.0 / 9.0, "横版维持 16:9")
-        print("横版维持 16:9: PASS")
+        assert(VideoLayout.aspectRatio(width: 1280, height: 720) == 16.0 / 9.0, "1280x720 为 16:9")
+        assert(abs(VideoLayout.aspectRatio(width: 1920, height: 800) - 2.4) < 0.0001, "宽银幕按真实比例")
+        assert(abs(VideoLayout.aspectRatio(width: 1440, height: 1080) - 4.0 / 3.0) < 0.0001, "4:3 按真实比例")
+        print("横版按真实宽高比: PASS")
 
         // 竖版按真实宽高比（常见 9:16），保证竖屏容器显示
         assert(VideoLayout.isPortrait(width: 720, height: 1280), "720x1280 应判为竖版")
@@ -24,10 +26,10 @@ import AVKit
         assert(abs(VideoLayout.aspectRatio(width: 1080, height: 1920) - 1080.0 / 1920.0) < 0.0001, "竖版按真实宽高比")
         print("竖版按真实宽高比: PASS")
 
-        // 正方形等宽高相等的画面归为横版容器，不触发竖屏限制
+        // 正方形按真实比例
         assert(!VideoLayout.isPortrait(width: 1080, height: 1080), "正方形不算竖版")
-        assert(VideoLayout.aspectRatio(width: 1080, height: 1080) == 16.0 / 9.0, "正方形按横版容器处理")
-        print("正方形按横版处理: PASS")
+        assert(VideoLayout.aspectRatio(width: 1080, height: 1080) == 1, "正方形按 1:1")
+        print("正方形按真实比例: PASS")
 
         // 竖屏高度按窗口可用高度自适应，并夹在 480~720 之间；无效值回退 560
         assert(VideoLayout.portraitMaxHeight(availableHeight: 0) == 560, "无效可用高度回退 560")

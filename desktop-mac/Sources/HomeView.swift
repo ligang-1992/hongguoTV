@@ -68,7 +68,7 @@ struct HomeFeedView: View {
                         if model.miniPlayer {
                             MiniPlayerPlaceholder(model: model)
                         } else {
-                            NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                            NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
                         }
                     }
                         // 与播放页一致：容器贴合视频比例，不再额外撑满整列。
