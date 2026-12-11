@@ -331,6 +331,9 @@ struct EpisodeView: View {
                                 .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                                .overlay(alignment: .bottom) {
+                                    if !model.miniPlayer { PlayerProgressBar(model: model) }
+                                }
                                 // 外层只负责占满列宽，不再把背景撑到画面之外。
                                 .frame(maxWidth: .infinity)
                             HStack(spacing: 6) {
