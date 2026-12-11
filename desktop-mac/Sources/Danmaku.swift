@@ -244,11 +244,28 @@ struct DanmakuOverlay: View {
 struct DanmakuControl: View {
     @ObservedObject var danmaku: MacDanmaku
     @ObservedObject var settings: DanmakuSettings
+    var compact = false
     @State private var showingSettings = false
     var body: some View {
-        HStack(spacing: 8) {
-            Toggle("弹幕", isOn: $danmaku.enabled).toggleStyle(.switch).controlSize(.small)
-            if danmaku.enabled, let error = danmaku.error { Button("重试") { danmaku.retry() }.help(error) }
+        HStack(spacing: compact ? 4 : 8) {
+            if compact {
+                Toggle("弹幕", isOn: $danmaku.enabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .help("弹幕开关")
+            } else {
+                Toggle("弹幕", isOn: $danmaku.enabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+            if danmaku.enabled, let error = danmaku.error {
+                if compact {
+                    Button { danmaku.retry() } label: { Image(systemName: "arrow.clockwise") }.help(error)
+                } else {
+                    Button("重试") { danmaku.retry() }.help(error)
+                }
+            }
             Button { showingSettings.toggle() } label: { Image(systemName: "slider.horizontal.3") }
                 .buttonStyle(.borderless).help("弹幕设置")
                 .popover(isPresented: $showingSettings, arrowEdge: .bottom) { DanmakuSettingsPanel(settings: settings) }

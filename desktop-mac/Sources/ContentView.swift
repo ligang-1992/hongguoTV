@@ -316,46 +316,62 @@ struct EpisodeView: View {
                 ScrollView {
                     HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 12) {
-                        Group {
-                            if model.miniPlayer {
-                                MiniPlayerPlaceholder(model: model)
-                            } else {
-                                NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                        // 播放器与工具栏贴在一起，工具栏只保留图标，尽量少占高度。
+                        VStack(spacing: 4) {
+                            Group {
+                                if model.miniPlayer {
+                                    MiniPlayerPlaceholder(model: model)
+                                } else {
+                                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                                }
                             }
+                                // 播放器容器按视频比例收紧，避免外层再撑满后把画面留在圆角内侧。
+                                .aspectRatio(model.videoAspectRatio, contentMode: .fit)
+                                .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
+                                .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                                // 外层只负责占满列宽，不再把背景撑到画面之外。
+                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 6) {
+                                Button { model.resume() } label: {
+                                    Image(systemName: "play.circle")
+                                }.help(model.resumeLabel).disabled(model.playbackBusy)
+                                DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings, compact: true)
+                                Menu {
+                                    Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
+                                    if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
+                                } label: {
+                                    Image(systemName: library.favorite(detail.series.id) ? "heart.fill" : "heart")
+                                }.menuIndicator(.hidden).help("收藏")
+                                Button { model.toggleFollow(detail) } label: {
+                                    Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
+                                }.help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
+                                Button { model.toggleMute() } label: {
+                                    Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2")
+                                }.help(model.muted ? "取消静音" : "静音")
+                                Button { model.toggleMiniPlayer() } label: {
+                                    Image(systemName: "rectangle.compress.vertical")
+                                }.help("迷你播放器")
+                                Spacer(minLength: 0)
+                                Menu {
+                                    ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed) } }
+                                } label: {
+                                    Image(systemName: "speedometer")
+                                }.menuIndicator(.hidden).help("倍速 \(model.speed, specifier: "%g")×")
+                                Menu {
+                                    ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
+                                } label: {
+                                    Image(systemName: "video")
+                                }.menuIndicator(.hidden).help("清晰度 \(model.quality)P").disabled(model.playbackBusy)
+                            }
+                            .buttonStyle(.borderless)
+                            .controlSize(.mini)
+                            .padding(.horizontal, 8)
+                            .frame(height: 24)
+                            .background(Color.black.opacity(0.16), in: Capsule())
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                            // 播放器容器按视频比例收紧，避免外层再撑满后把画面留在圆角内侧。
-                            .aspectRatio(model.videoAspectRatio, contentMode: .fit)
-                            .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
-                            .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
-                            // 外层只负责占满列宽，不再把背景撑到画面之外。
-                            .frame(maxWidth: .infinity)
-                        HStack(spacing: 12) {
-                            Button(model.resumeLabel) { model.resume() }.disabled(model.playbackBusy)
-                            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
-                            Menu("收藏") {
-                                Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
-                                if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
-                            }
-                            Button { model.toggleFollow(detail) } label: {
-                                Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
-                            }.buttonStyle(.borderless)
-                                .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
-                            Button { model.toggleMute() } label: {
-                                Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2")
-                            }.buttonStyle(.borderless).help(model.muted ? "取消静音" : "静音")
-                            Button { model.toggleMiniPlayer() } label: {
-                                Image(systemName: "rectangle.compress.vertical")
-                            }.buttonStyle(.borderless).help("迷你播放器")
-                            Spacer(minLength: 0)
-                            Menu("\(model.speed, specifier: "%g")×") {
-                                ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed) } }
-                            }
-                            Menu("\(String(model.quality))P") {
-                                ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
-                            }.disabled(model.playbackBusy)
-                        }.controlSize(.small)
                         PlaybackFailureBanner(model: model)
                         CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true, embedded: true)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
