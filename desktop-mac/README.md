@@ -4,7 +4,7 @@ TV 为主要维护目标。已验证的 Mac 版本通过 PR 合入 `main`；后�
 
 ## 安装和功能
 
-解压 `outputs/mac/` 下的 `果映TV-arm64-*.zip`，打开「果映TV.app」或拖入「应用程序」。支持 Apple Silicon（arm64）、macOS 13+，自带 Java 17，不需另装运行环境。使用本机临时签名，未经 Apple 公证；当前用于本机试验。
+解压 `outputs/mac/` 下的 `果映TV-arm64-*.zip`，打开「果映TV.app」或拖入「应用程序」。支持 Apple Silicon（arm64）、macOS 13+，内置精简 Java 17 运行时（仅保留 HTTP 服务、TLS、字符集等所需模块），不需另装运行环境。当前调试包约 29 MB，解压后应用约 66 MB。使用本机临时签名，未经 Apple 公证；当前用于本机试验。
 
 左侧固定导航可切换功能；片单使用自适应多列卡片铺满内容区，打开作品后再显示独立播放页，工具栏右上角可搜索。
 
@@ -30,6 +30,8 @@ Mac 本机记录存于 `~/Library/Application Support/HongguoTVMac/library.json`
 ## 构建与验证
 
 需 JDK 17（含 jlink）、Gradle 8.14.3、Xcode Command Line Tools。独立 Gradle 工程直接复用 `kotlin-tv/core`，不会改 TV 构建配置、包名、版本或更新源。
+
+内置 Java 运行时由 `jlink` 生成，模块固定为 `java.base,java.logging,java.naming,java.net.http,java.sql,jdk.charsets,jdk.crypto.ec,jdk.httpserver,jdk.unsupported`。`build-mac.sh` 把模块与压缩选项写入 `runtime/.modules`，签名不一致时自动重建；新增依赖后先用 `jdeps --print-module-deps` 重新分析 `lib/*.jar` 再更新列表。
 
 ```sh
 JAVA_HOME=/你的/JDK17路径 \
@@ -126,10 +128,17 @@ Mac 与 TV 版本号独立。例如 TV 0.1.2 与 Mac 0.3.0 可以同时存在；
 - 搜索、切集、清晰度、播放失败重试的按钮状态改为跟随各自的加载状态，避免误禁用。
 - 本地回归覆盖搜索历史去重、上限、持久化，以及目录加载时切集不被拒绝；界面观感待手动验收，未发布至 mac-stable。
 
+## 0.3.8 内置运行时裁剪（调试构建）
+
+- 内置 Java 运行时从整包 `java.se` 改为 9 个显式模块（传递依赖共 12 个），应用体积由约 86 MB 降至 66 MB，测试包由约 35 MB 降至 29 MB。
+- 保留 HTTP 服务、TLS（`jdk.crypto.ec`）、字符集与 `jdk.unsupported`；不包含完整语言包，代码中的日期和数字格式化固定使用 `Locale.US` / `Locale.ROOT`。
+- 辅助服务启动耗时实测中位数约 0.29 秒，与裁剪前持平；构建脚本按模块签名自动重建运行时，避免沿用旧运行时。
+- 离线自检覆盖辅助服务启动与 `/stop`、OkHttp 本地 HTTP 与中文响应、GBK 字符集、jsoup、JSON、BouncyCastle SM3、TLS/EC 密钥生成；实际联网播放仍待手动验收，未发布至 mac-stable。
+
 ## 发布版本约定
 
-正式发布才递增对外版本号；当前正式版 0.3.0，下一正式版为 0.3.1。此前标为 0.3.1～0.3.7 的本地包均为调试构建，不是正式发布。后续调试保留计划发布版本号，以递增 CFBundleVersion 区分（当前 build 15）。
+正式发布才递增对外版本号；当前正式版 0.3.0，下一正式版为 0.3.1。此前标为 0.3.1～0.3.8 的本地包均为调试构建，不是正式发布。后续调试保留计划发布版本号，以递增 CFBundleVersion 区分（当前 build 16）。
 
-本次调试（build 15）拆分浏览与播放的忙碌状态，并加入本机最近搜索；待人工验收后发布。
+本次调试（build 16）裁剪内置 Java 运行时并验证启动与依赖完整性；待人工验收后发布。
 
 共享弹幕核心补充：时间轴读取现复用匿名注册会话及一致版本的完整请求签名，正文参与签名；TV 接入相邻时间段游标。Mac 的原有四参数调用保持兼容，但 Mac UI 本轮未改动、未重新构建或做画面验收，不将 TV 样本验证等同于 Mac 验收。
