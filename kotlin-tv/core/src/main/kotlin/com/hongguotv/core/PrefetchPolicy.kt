@@ -2,6 +2,8 @@
 package com.hongguotv.core
 
 object PrefetchPolicy {
+    /** 播放准备阶段读取的头部探测大小；覆盖常见 moov 和开头视频帧。 */
+    const val PREPARE_BYTES = 512 * 1024
     const val WARM_BYTES = 2 * 1024 * 1024
 
     /** Wall-clock time to the end matters: long episodes must not outlive the slot TTL. */

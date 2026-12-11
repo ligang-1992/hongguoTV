@@ -23,6 +23,11 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo) : Closea
 
     private lateinit var prepared: MediaCrypto.Prepared
     @Volatile private var prefix = byteArrayOf()
+    private val cacheLock = Any()
+    private val chunkBytes = 256 * 1024
+    private val cacheLimit = 64 * 1024 * 1024
+    private val chunks = LinkedHashMap<Long, ByteArray>(16, 0.75f, true)
+    private var cachedChunkBytes = 0
 
     private fun newCall(start: Long, end: Long): Call {
         if (closed) throw IOException("播放请求已取消")
@@ -101,7 +106,7 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo) : Closea
      */
     fun openRead(start: Long, length: Int): InputStream {
         check(::prepared.isInitialized)
-        require(start in 0 until total && length in 1..1024 * 1024)
+        require(start in 0 until total && length in 1..4 * 1024 * 1024)
         val end = minOf(total - 1, start + length - 1)
         val call = newCall(start, end)
         var response: Response? = null
@@ -154,10 +159,10 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo) : Closea
     @JvmOverloads
     @Synchronized
     fun prepare(initialBytes: Int = 256 * 1024): RemoteVideo {
-        require(initialBytes in 16 * 1024..256 * 1024)
+        require(initialBytes in 16 * 1024..PrefetchPolicy.PREPARE_BYTES)
         if (::prepared.isInitialized) return this
         val first =
-            if (initialBytes < 256 * 1024) indexPrefix(initialBytes) else range(0, 256 * 1024 - 1)
+            if (initialBytes < 256 * 1024) indexPrefix(initialBytes) else range(0, initialBytes - 1L)
         total = first.total
         prefix = first.bytes
         val end = MediaCrypto.headerEnd(first.bytes, total)
@@ -189,16 +194,48 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo) : Closea
         require(length in 1..1024 * 1024 && start >= 0)
         if (closed) throw IOException("播放请求已取消")
         if (start >= total) return byteArrayOf()
-        val cached = prefix
         val end = minOf(total, start + length)
-        val available = (minOf(end, cached.size.toLong()) - start).coerceAtLeast(0).toInt()
-        val first =
-            if (available > 0) cached.copyOfRange(start.toInt(), start.toInt() + available)
-            else byteArrayOf()
-        val raw =
-            if (start + available < end) first + range(start + available, end - 1).bytes else first
+        val cached = prefix
+        if (start < cached.size) {
+            val raw = ByteArray((end - start).toInt())
+            val firstEnd = minOf(end, cached.size.toLong())
+            cached.copyInto(raw, 0, start.toInt(), firstEnd.toInt())
+            if (firstEnd < end) {
+                val tail = range(firstEnd, end - 1).bytes
+                tail.copyInto(raw, (firstEnd - start).toInt())
+            }
+            return MediaCrypto.decrypt(raw, start, info.key, prepared)
+        }
+        val raw = ByteArray((end - start).toInt())
+        var position = start
+        while (position < end) {
+            val index = position / chunkBytes
+            val chunk = cachedChunk(index) ?: run {
+                val chunkStart = index * chunkBytes
+                val chunkEnd = minOf(total, chunkStart + chunkBytes) - 1
+                val bytes = range(chunkStart, chunkEnd).bytes
+                synchronized(cacheLock) {
+                    chunks[index] = bytes
+                    cachedChunkBytes += bytes.size
+                    while (cachedChunkBytes > cacheLimit && chunks.isNotEmpty()) {
+                        val eldest = chunks.entries.first()
+                        cachedChunkBytes -= eldest.value.size
+                        chunks.remove(eldest.key)
+                    }
+                }
+                bytes
+            }
+            val offset = (position - index * chunkBytes).toInt()
+            val take = minOf(chunk.size - offset, (end - position).toInt())
+            if (take <= 0) break
+            chunk.copyInto(raw, (position - start).toInt(), offset, offset + take)
+            position += take
+        }
         return MediaCrypto.decrypt(raw, start, info.key, prepared)
     }
+
+    private fun cachedChunk(index: Long): ByteArray? =
+        synchronized(cacheLock) { chunks[index] }
 
     /**
      * Coded video dimensions after prepare(); null before prepare or when the header has no
@@ -214,6 +251,10 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo) : Closea
             closed = true
             calls.toList().forEach { it.cancel() }
             calls.clear()
+        }
+        synchronized(cacheLock) {
+            chunks.clear()
+            cachedChunkBytes = 0
         }
     }
 }

@@ -11,9 +11,12 @@ import java.net.URLDecoder
 import java.util.UUID
 import java.util.concurrent.Executors
 
+/** 未加密流直连时 AVPlayer 需要的请求头，不含账号信息。 */
+private const val VIDEO_UA = "com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)"
+
 /** Private loopback bridge. The native player receives decrypted ranges, never account data. */
 fun main() {
-    val repository=ContentRepository()
+    val repository=ContentRepository(playbackSession=PlaybackDeviceSession(store=PlaybackDeviceFileStore()))
     var feedCursor=DramaFeedState().recommendationCursor
     val catalogLock=Any()
     val account=MacAccount(repository)
@@ -22,13 +25,41 @@ fun main() {
     val appCommentPages=AppCommentPages()
     val token=UUID.randomUUID().toString()
     val server=HttpServer.create(InetSocketAddress("127.0.0.1",0),16)
-    val executor=Executors.newFixedThreadPool(6)
+    val executor=Executors.newFixedThreadPool(12)
     server.executor=executor
     val lock=Any()
     var current: Pair<String,RemoteVideo>?=null
     val warmLock=Any()
-    data class WarmClip(val episode: String,val quality: Int,val actual: String,val video: RemoteVideo)
-    var warmed: WarmClip?=null
+    data class WarmClip(val episode: String,val quality: Int,val actual: String,val video: RemoteVideo?=null,val directUrl: String?=null,val createdAt: Long=System.currentTimeMillis())
+    fun directUrl(stream:StreamInfo):String? =
+        stream.url.takeIf { stream.key==null && it.startsWith("https://") }
+    val warmSlots=LinkedHashMap<String,WarmClip>()
+    fun warmKey(episode:String,quality:Int)= "$episode|$quality"
+    fun putWarm(clip:WarmClip) {
+        synchronized(lock) {
+            warmSlots.remove(warmKey(clip.episode,clip.quality))?.video?.close()
+            warmSlots[warmKey(clip.episode,clip.quality)]=clip
+            while(warmSlots.size>3) {
+                val eldest=warmSlots.entries.first()
+                eldest.value.video?.close()
+                warmSlots.remove(eldest.key)
+            }
+        }
+    }
+    fun takeWarm(episode:String,quality:Int):WarmClip? =
+        synchronized(lock) {
+            val clip=warmSlots.remove(warmKey(episode,quality)) ?: return@synchronized null
+            if(System.currentTimeMillis()-clip.createdAt>10*60*1000) {
+                clip.video?.close()
+                null
+            } else clip
+        }
+    fun clearWarm() {
+        synchronized(lock) {
+            warmSlots.values.forEach { it.video?.close() }
+            warmSlots.clear()
+        }
+    }
     fun json(exchange: HttpExchange, value: JSONObject, status: Int=200) {
         val bytes=value.toString().toByteArray(Charsets.UTF_8)
         exchange.responseHeaders.set("Content-Type","application/json; charset=utf-8")
@@ -93,9 +124,14 @@ fun main() {
                     val quality=query["quality"]?.toInt() ?: 1080
                     require(quality in setOf(480,720,1080))
                     val stream=repository.stream(episode,quality)
-                    val clip=RemoteVideo(repository.http,stream)
-                    try { clip.warm() } catch(problem: Exception) { clip.close();throw problem }
-                    synchronized(lock) { warmed?.video?.close();warmed=WarmClip(episode,quality,stream.quality,clip) }
+                    val warmedClip =
+                        if(directUrl(stream)!=null) WarmClip(episode,quality,stream.quality,directUrl=directUrl(stream))
+                        else {
+                            val clip=RemoteVideo(repository.http,stream)
+                            try { clip.prepare(PrefetchPolicy.PREPARE_BYTES);clip.warm(4*1024*1024) } catch(problem: Exception) { clip.close();throw problem }
+                            WarmClip(episode,quality,stream.quality,video=clip)
+                        }
+                    putWarm(warmedClip)
                     json(exchange,JSONObject().put("series",detail.series.toJson()).put("episodes",JSONArray(detail.episodes)))
                 }
                 "warm-episode" -> synchronized(warmLock) {
@@ -104,29 +140,47 @@ fun main() {
                     val episode=query["id"].orEmpty()
                     require(episode.isNotEmpty())
                     val stream=repository.stream(episode,quality)
-                    val clip=RemoteVideo(repository.http,stream)
-                    try { clip.warm(2*1024*1024) } catch(problem: Exception) { clip.close();throw problem }
-                    synchronized(lock) { warmed?.video?.close();warmed=WarmClip(episode,quality,stream.quality,clip) }
+                    val warmedClip =
+                        if(directUrl(stream)!=null) WarmClip(episode,quality,stream.quality,directUrl=directUrl(stream))
+                        else {
+                            val clip=RemoteVideo(repository.http,stream)
+                            try { clip.prepare(PrefetchPolicy.PREPARE_BYTES);clip.warm(4*1024*1024) } catch(problem: Exception) { clip.close();throw problem }
+                            WarmClip(episode,quality,stream.quality,video=clip)
+                        }
+                    putWarm(warmedClip)
                     json(exchange,JSONObject().put("ok",true))
                 }
                 "play" -> {
+                    val started=System.nanoTime()
                     val quality=query["quality"]?.toInt() ?: 1080
                     require(quality in setOf(480,720,1080))
-                    val cached=synchronized(lock) {
-                        warmed?.takeIf { it.episode==query["id"] && it.quality==quality }?.also { warmed=null }
+                    val cached=takeWarm(query["id"].orEmpty(),quality)
+                    if(cached!=null) {
+                        if(cached.directUrl!=null) {
+                            val headers=JSONObject().put("User-Agent",VIDEO_UA).put("Referer","https://novel.snssdk.com/")
+                            json(exchange,JSONObject().put("url",cached.directUrl).put("quality",cached.actual).put("direct",true).put("headers",headers).put("prepareMs",(System.nanoTime()-started)/1_000_000))
+                            return@createContext
+                        }
+                        val clip=cached.video ?: throw IllegalStateException("预热片段缺少视频源")
+                        val id=UUID.randomUUID().toString()
+                        synchronized(lock) { current?.second?.close();current=id to clip }
+                        json(exchange,JSONObject().put("url","http://127.0.0.1:${server.address.port}/$token/video?id=$id").put("quality",cached.actual).put("prepareMs",0))
+                        return@createContext
                     }
-                    val prepared=cached ?: run {
-                        val stream=repository.stream(query["id"].orEmpty(),quality)
-                        val clip=RemoteVideo(repository.http,stream)
-                        try { clip.prepare() } catch(problem: Exception) { clip.close();throw problem }
-                        WarmClip(query["id"].orEmpty(),quality,stream.quality,clip)
+                    val stream=repository.stream(query["id"].orEmpty(),quality)
+                    if(directUrl(stream)!=null) {
+                        // 未加密流直接交给 AVPlayer，省掉 localhost 解密代理这一跳。
+                        val headers=JSONObject().put("User-Agent",VIDEO_UA).put("Referer","https://novel.snssdk.com/")
+                        json(exchange,JSONObject().put("url",directUrl(stream)).put("quality",stream.quality).put("direct",true).put("headers",headers).put("prepareMs",(System.nanoTime()-started)/1_000_000))
+                        return@createContext
                     }
-                    val clip=prepared.video
+                    val clip=RemoteVideo(repository.http,stream)
+                    try { clip.prepare(PrefetchPolicy.PREPARE_BYTES) } catch(problem: Exception) { clip.close();throw problem }
                     val id=UUID.randomUUID().toString()
                     synchronized(lock) { current?.second?.close();current=id to clip }
-                    json(exchange,JSONObject().put("url","http://127.0.0.1:${server.address.port}/$token/video?id=$id").put("quality",prepared.actual))
+                    json(exchange,JSONObject().put("url","http://127.0.0.1:${server.address.port}/$token/video?id=$id").put("quality",stream.quality).put("prepareMs",(System.nanoTime()-started)/1_000_000))
                 }
-                "stop" -> { synchronized(lock) { current?.second?.close();current=null;warmed?.video?.close();warmed=null };json(exchange,JSONObject().put("ok",true)) }
+                "stop" -> { synchronized(lock) { current?.second?.close();current=null };clearWarm();json(exchange,JSONObject().put("ok",true)) }
                 "video" -> {
                     val selected=synchronized(lock) { current?.takeIf { it.first==query["id"] }?.second }
                     if(selected==null) { exchange.sendResponseHeaders(404,-1);return@createContext }
@@ -150,9 +204,10 @@ fun main() {
                         exchange.responseBody.use { out ->
                             var offset=start
                             while(offset<=end) {
-                                val bytes=selected.read(offset,minOf(1024*1024L,end-offset+1).toInt())
-                                if(bytes.isEmpty()) break
-                                out.write(bytes);offset+=bytes.size
+                                val take=minOf(4*1024*1024L,end-offset+1).toInt()
+                                // 边下边写，避免整段 1 MiB 解密完才吐首字节。
+                                selected.openRead(offset,take).use { input -> input.copyTo(out,64*1024) }
+                                offset+=take
                             }
                         }
                     }
@@ -166,7 +221,8 @@ fun main() {
         } finally { exchange.close() }
     }
     Runtime.getRuntime().addShutdownHook(Thread {
-        synchronized(lock) { current?.second?.close();current=null;warmed?.video?.close();warmed=null }
+        synchronized(lock) { current?.second?.close();current=null }
+        clearWarm()
         repository.http.dispatcher.cancelAll()
         account.close();server.stop(0);executor.shutdownNow()
         repository.http.dispatcher.cancelAll();repository.http.connectionPool.evictAll()
