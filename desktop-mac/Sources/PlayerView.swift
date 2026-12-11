@@ -127,7 +127,7 @@ private struct FullscreenSurface: View {
         ZStack {
             Color.black
             CleanVideo(player: playback.player)
-            if let model = playback.model { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+            if let model = playback.model { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
             if let model = playback.model { FullscreenFailure(model: model) }
             if playback.controlsVisible {
                 VStack {
@@ -199,7 +199,7 @@ private struct FullscreenSettings: View {
     var body: some View {
         Group {
             if model.preview { Button("观看全集") { model.watchFull(); playback.panelOpen = true } }
-            DanmakuControl(danmaku: model.danmaku)
+            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
             Button("评论") { playback.commentsOpen.toggle(); playback.panelOpen = false; playback.revealControls() }
             Button("选集") { playback.panelOpen.toggle(); playback.commentsOpen = false; playback.revealControls() }
             Menu("\(String(model.quality))P") {

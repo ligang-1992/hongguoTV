@@ -63,7 +63,7 @@ struct HomeFeedView: View {
             }
             if let detail = model.detail, model.showDetail {
                 HStack(alignment: .top, spacing: 24) {
-                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
                         .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                         .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                         .frame(maxWidth: .infinity)
@@ -83,7 +83,7 @@ struct HomeFeedView: View {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
                             }
-                            DanmakuControl(danmaku: model.danmaku)
+                            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
                             PlaybackFailureBanner(model: model)
                     Button { model.showComments = true } label: { Label("评论与剧评", systemImage: "text.bubble") }.disabled(model.episode == nil)
                             Divider()

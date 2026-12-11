@@ -275,7 +275,7 @@ struct EpisodeView: View {
                 ScrollView {
                     HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 12) {
-                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
                             .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                             .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                             .frame(maxWidth: .infinity)
@@ -284,7 +284,7 @@ struct EpisodeView: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                         HStack(spacing: 12) {
                             Button(model.resumeLabel) { model.resume() }.disabled(model.playbackBusy)
-                            DanmakuControl(danmaku: model.danmaku)
+                            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
                             Menu("收藏") {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }

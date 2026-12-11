@@ -35,6 +35,7 @@ import AppKit
     lazy var fullscreenPlayback = FullscreenPlayback(player: player, model: self)
     let library: LocalLibrary
     let searchHistory: SearchHistory
+    let danmakuSettings: DanmakuSettings
     let updates = MacUpdates()
     @Published var section = "搜索"
     @Published var navigation = "搜索"
@@ -132,10 +133,11 @@ import AppKit
     private var playerObservation: NSKeyValueObservation?
     private let requestSession: URLSession
 
-    init(resourcesURL: URL? = Bundle.main.resourceURL, library: LocalLibrary? = nil, restoreSession: Bool = true, bridgeURL: URL? = nil, session: URLSession = .shared, searchHistory: SearchHistory? = nil) {
+    init(resourcesURL: URL? = Bundle.main.resourceURL, library: LocalLibrary? = nil, restoreSession: Bool = true, bridgeURL: URL? = nil, session: URLSession = .shared, searchHistory: SearchHistory? = nil, danmakuSettings: DanmakuSettings? = nil) {
         self.base = bridgeURL; self.requestSession = session
         self.library = library ?? LocalLibrary()
         self.searchHistory = searchHistory ?? SearchHistory()
+        self.danmakuSettings = danmakuSettings ?? DanmakuSettings()
         playerObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
             guard let item = player.currentItem, item.status == .failed || item.status == .readyToPlay else { return }
             let failed = item.status == .failed
