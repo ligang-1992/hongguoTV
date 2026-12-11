@@ -36,6 +36,8 @@ swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tes
 "$TESTDIR/images"
 swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/PlaybackSystemTests.swift" -o "$TESTDIR/playback-system"
 "$TESTDIR/playback-system"
+swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/FollowTests.swift" -o "$TESTDIR/follow"
+"$TESTDIR/follow"
 swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/SearchHistory.swift" "$ROOT/desktop-mac/tests/SearchHistoryTests.swift" -o "$TESTDIR/search-history"
 "$TESTDIR/search-history"
 swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/DanmakuSettings.swift" "$ROOT/desktop-mac/tests/DanmakuSettingsTests.swift" -o "$TESTDIR/danmaku-settings"

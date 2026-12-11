@@ -17,6 +17,7 @@ struct ContentView: View {
         switch model.section {
         case "收藏": return library.contents.favorites
         case "历史": return library.contents.history.map(\.series)
+        case "追更": return library.contents.following.map(\.series)
         case "找剧", "榜单", "推荐": return model.catalogRows
         case "账户": return model.cloudRows.map(\.series)
         default: return model.rows
@@ -26,7 +27,15 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: Binding<String?>(get: { model.navigation }, set: { if let value = $0 { model.navigate(value) } })) {
                 Section("发现") { ForEach(discoveryNavigation) { Label($0.title, systemImage: $0.icon).tag($0.title) } }
-                Section("本机片单") { ForEach(localNavigation) { Label($0.title, systemImage: $0.icon).tag($0.title) } }
+                Section("本机片单") {
+                    ForEach(localNavigation) { item in
+                        if item.title == "追更" && model.followUpdateCount > 0 {
+                            Label(item.title, systemImage: item.icon).tag(item.title).badge(model.followUpdateCount)
+                        } else {
+                            Label(item.title, systemImage: item.icon).tag(item.title)
+                        }
+                    }
+                }
                 Section("红果账号") { ForEach(accountNavigation) { Label($0.title, systemImage: $0.icon).tag($0.title) } }
                 Section { Label("Mac 更新", systemImage: "arrow.down.circle").tag("更新") }
             }.listStyle(.sidebar).disabled(model.busy)
@@ -99,15 +108,23 @@ struct ContentView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.navigation).font(.largeTitle.bold())
-                    Text(model.section == "账户" ? "红果账号片单 · 本机记录独立保留" : "\(items.count) 部剧").font(.callout).foregroundStyle(.secondary)
+                    Text(model.section == "追更" ? "\(items.count) 部追更 · \(model.followUpdateCount) 部有更新" : model.section == "账户" ? "红果账号片单 · 本机记录独立保留" : "\(items.count) 部剧").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if model.section == "账户", model.account != nil {
                     Button { model.loadCloud() } label: { Label("刷新", systemImage: "arrow.clockwise") }.disabled(model.cloudLoading)
                 }
                 if model.section == "推荐" { Button("换一批") { model.loadCatalog(refresh: true) }.disabled(model.busy) }
+                if model.section == "追更" {
+                    Button { model.refreshFollows(force: true) } label: {
+                        Label(model.followChecking ? "检查中…" : "检查更新", systemImage: "arrow.clockwise")
+                    }.disabled(model.followChecking)
+                }
             }
             filters
+            if model.section == "追更", !model.followMessage.isEmpty {
+                Text(model.followMessage).font(.caption).foregroundStyle(.secondary)
+            }
             if model.section == "账户", model.account == nil {
                 emptyState("登录后查看账户片单", symbol: "person.crop.circle", detail: "账户历史、收藏与预约会随登录账号切换。") {
                     Button("扫码登录") { model.navigate("账户登录") }
@@ -120,7 +137,7 @@ struct ContentView: View {
                     Button("重新读取") { model.loadCloud() }
                 }
             } else if items.isEmpty {
-                emptyState(emptyTitle, symbol: model.section == "搜索" ? "magnifyingglass" : "rectangle.stack", detail: model.section == "搜索" ? "在窗口右上角输入剧名，按回车搜索。" : "可刷新账号片单，或浏览找剧与排行榜。") {
+                emptyState(emptyTitle, symbol: model.section == "搜索" ? "magnifyingglass" : "rectangle.stack", detail: model.section == "搜索" ? "在窗口右上角输入剧名，按回车搜索。" : model.section == "追更" ? "在播放页点铃铛加入追更，有新集时会在这里显示。" : "可刷新账号片单，或浏览找剧与排行榜。") {
                     if model.section == "搜索" { recentSearches }
                 }
             } else {
@@ -140,6 +157,7 @@ struct ContentView: View {
         case "收藏": return "还没有本机收藏"
         case "历史": return "还没有本机观看记录"
         case "搜索": return model.query.isEmpty ? "找一部想看的剧" : "暂无搜索结果"
+        case "追更": return "还没有追更作品"
         default: return model.busy ? "正在加载…" : "暂无内容"
         }
     }
@@ -179,6 +197,13 @@ struct ContentView: View {
                 if let cloud, let index = cloud.episodeIndex { Text("账号看到第 \(index + 1) 集").font(.caption).foregroundStyle(.orange) }
                 else if let record = library.history(series.id) { Text(record.label).font(.caption).foregroundStyle(.orange) }
                 if let publish = cloud?.publishText { Text(publish).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if model.section == "追更", let record = library.followRecord(series.id) {
+                    if let latest = model.followUpdates[series.id], latest > record.knownEpisodes {
+                        Text("更新至第 \(latest) 集").font(.caption).foregroundStyle(.orange)
+                    } else {
+                        Text("已追至第 \(record.knownEpisodes) 集").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 if model.section == "榜单", let rank = model.rankPositions[series.id] {
                     Text([rank.rank.map { "第 \($0) 名" } ?? "", rank.heat].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.orange)
                 }
@@ -186,6 +211,10 @@ struct ContentView: View {
         }.buttonStyle(.plain).disabled(model.busy).accessibilityLabel(series.title)
             .contextMenu {
                 Button(library.favorite(series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(series) }
+                if model.section == "追更" {
+                    Button("标记已读") { model.acknowledgeFollow(series.id) }
+                    Button("取消追更") { model.unfollow(series.id) }
+                }
                 if model.account?.loggedIn == true {
                     Button("加入账户收藏") { model.cloudFavorite(series, add: true) }
                     if model.section == "账户" && model.cloudType == "账户收藏" { Button("取消账户收藏") { model.cloudFavorite(series, add: false) } }
@@ -289,6 +318,10 @@ struct EpisodeView: View {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
                             }
+                            Button { model.toggleFollow(detail) } label: {
+                                Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
+                            }.buttonStyle(.borderless)
+                                .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
                             Spacer(minLength: 0)
                             Menu("\(model.speed, specifier: "%g")×") {
                                 ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed) } }

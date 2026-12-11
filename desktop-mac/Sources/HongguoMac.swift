@@ -76,6 +76,18 @@ import AppKit
     @Published var speed: Float = UserDefaults.standard.object(forKey: "playbackSpeed") as? Float ?? 1
     @Published var quality: Int = UserDefaults.standard.object(forKey: "playbackQuality") as? Int ?? 1080
     @Published var autoNext = UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true
+    /// 追更提醒：键为剧集 ID，值为检测到的最新集数；只在内存与本机偏好中保存。
+    @Published var followUpdates: [String: Int] = {
+        let raw = UserDefaults.standard.dictionary(forKey: "followUpdates") ?? [:]
+        return raw.reduce(into: [String: Int]()) { result, pair in
+            if let number = pair.value as? NSNumber { result[pair.key] = number.intValue }
+            else if let value = pair.value as? Int { result[pair.key] = value }
+        }
+    }()
+    @Published var followChecking = false
+    @Published var followMessage = ""
+    var followTask: Task<Void, Never>?
+    var followCheckedAt: Date? = UserDefaults.standard.object(forKey: "followCheckedAt") as? Date
     // 外观偏好：system 跟随系统、dark 深色、light 浅色，默认深色保持原有观感
     @Published var appearance: String = UserDefaults.standard.string(forKey: "appearance") ?? "dark" {
         didSet { UserDefaults.standard.set(appearance, forKey: "appearance") }
@@ -221,6 +233,7 @@ import AppKit
             message = "输入剧名，开始找剧"
             Diagnostics.shared.info("辅助服务已就绪")
             if restoreSession { Task { await restoreAccount() } }
+            if !self.library.contents.following.isEmpty { Task { self.refreshFollows() } }
         } catch {
             Diagnostics.shared.error("辅助服务启动失败 \(error.localizedDescription)")
             message = "客户端启动失败，请重新打开应用。"
@@ -330,6 +343,7 @@ import AppKit
             self.activeSeries = nil; self.activeEpisodeID = nil; self.activeEpisodeIndex = nil
             self.pendingNext = false
             self.detail = detail; self.showDetail = true; self.episode = nil; self.preview = trial; self.pendingTrial = trial; self.pendingResume = !trial
+            if self.followUpdates[series.id] != nil { self.acknowledgeFollow(series.id) }
             if self.section == "账户" && self.cloudType == "账户历史", let cloud = self.cloudRows.first(where: { $0.id == series.id }), let id = cloud.episodeID, let index = detail.episodes.firstIndex(of: id) {
                 self.cloudResume = (index, cloud.position ?? 0)
             } else { self.cloudResume = nil }
@@ -566,6 +580,7 @@ import AppKit
         warmNextTask?.cancel(); warmNextTask = nil
         stopping = true; pendingNext = false; pendingTrial = false; pendingResume = false; pendingFallback = nil; relatedTask?.cancel(); loginTask?.cancel(); uploadTask?.cancel(); cloudTask?.cancel()
         playbackAction?.cancel(); playbackAction = nil; playbackBusy = false
+        followTask?.cancel(); followTask = nil; followChecking = false
         saveProgress(); library.flushSync(); action?.cancel()
         Diagnostics.shared.info("应用退出")
         Diagnostics.shared.flush()

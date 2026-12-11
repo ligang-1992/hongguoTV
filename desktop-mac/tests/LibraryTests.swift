@@ -24,6 +24,18 @@ import Foundation
         assert(LocalLibrary(file: file).history("123")?.episodeID == "789", "Coalesced writes must keep the newest record")
         restored.removeHistory("123"); restored.toggleFavorite(series); restored.flushSync()
         assert(LocalLibrary(file: file).contents.history.isEmpty); assert(!LocalLibrary(file: file).favorite("123"))
+        // v1 片单缺少 following 字段，读取时应迁移为 v2 并保留原数据。
+        let legacy = """
+        {"schema":1,"favorites":[{"id":"legacy","title":"旧片单","cover":"","description":"","badge":""}],"history":[]}
+        """
+        try Data(legacy.utf8).write(to: file)
+        let migrated = LocalLibrary(file: file)
+        assert(migrated.contents.schema == 2 && migrated.contents.following.isEmpty && migrated.favorite("legacy"))
+        migrated.follow(series, knownEpisodes: 3); migrated.flushSync()
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        assert(object?["schema"] as? Int == 2)
+        assert((object?["following"] as? [Any])?.count == 1)
+        assert(LocalLibrary(file: file).followRecord("123")?.knownEpisodes == 3)
         try Data("broken".utf8).write(to: file)
         let corrupt = LocalLibrary(file: file)
         assert(corrupt.error != nil); corrupt.toggleFavorite(series); corrupt.flushSync()

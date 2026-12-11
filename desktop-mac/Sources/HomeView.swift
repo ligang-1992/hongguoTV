@@ -83,6 +83,10 @@ struct HomeFeedView: View {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
                             }
+                            Button { model.toggleFollow(detail) } label: {
+                                Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
+                            }.buttonStyle(.borderless)
+                                .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
                             DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
                             PlaybackFailureBanner(model: model)
                     Button { model.showComments = true } label: { Label("评论与剧评", systemImage: "text.bubble") }.disabled(model.episode == nil)

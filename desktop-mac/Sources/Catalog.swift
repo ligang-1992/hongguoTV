@@ -15,6 +15,7 @@ struct RelatedResult: Decodable { let items: [RelatedEntry] }
 extension Model {
     func loadSection() {
         if section == "账户" { loadCloud(); return }
+        if section == "追更" { refreshFollows(); return }
         if ["找剧", "榜单", "推荐"].contains(section) {
             if section != "推荐" && category == "ALL" { category = "COMIC" }
             topic = ""; topics = []; loadCatalog()
