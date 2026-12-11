@@ -177,10 +177,14 @@ import AppKit
                 else {
                     self.fallbackAttempts = 0
                     self.playbackFailure = nil
+                    let size = item.presentationSize
+                    if size.width > 0, size.height > 0, size != self.videoSize {
+                        self.videoSize = size
+                    }
                 }
             }
         }
-        // 画面尺寸在视频加载完成后才可用；宽高就绪后驱动容器在 16:9 与竖屏比例间切换。
+        // 画面尺寸在视频加载完成后才可用；宽高就绪后驱动容器按真实宽高比调整。
         videoSizeObservation = player.observe(\.currentItem?.presentationSize, options: [.new, .initial]) { [weak self] player, _ in
             let size = player.currentItem?.presentationSize ?? .zero
             Task { @MainActor [weak self] in self?.videoSize = size }
