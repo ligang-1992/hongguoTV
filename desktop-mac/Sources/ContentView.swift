@@ -322,7 +322,7 @@ struct EpisodeView: View {
                                 if model.miniPlayer {
                                     MiniPlayerPlaceholder(model: model)
                                 } else {
-                                    NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                                    PlayerLayerView(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
                                 }
                             }
                                 // 播放器容器按视频比例收紧，避免外层再撑满后把画面留在圆角内侧。
