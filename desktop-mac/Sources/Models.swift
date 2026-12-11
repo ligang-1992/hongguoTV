@@ -10,6 +10,12 @@ struct Series: Codable, Identifiable {
 }
 struct SearchResult: Decodable { let items: [Series]; let hasMore: Bool }
 struct Detail: Decodable { let series: Series; let episodes: [String] }
-struct PlayResult: Decodable { let url: String; let quality: String }
+struct PlayResult: Decodable {
+    let url: String
+    let quality: String
+    let direct: Bool?
+    let headers: [String: String]?
+    let prepareMs: Int?
+}
 struct BridgeError: Decodable { let error: String }
 
