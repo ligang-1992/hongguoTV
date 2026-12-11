@@ -6,11 +6,19 @@ struct ContentView: View {
     @ObservedObject var model: Model
     @ObservedObject var library: LocalLibrary
     @ObservedObject var updates: MacUpdates
-    init(model: Model) { self.model = model; library = model.library; updates = model.updates }
+    @ObservedObject var searchHistory: SearchHistory
+    @State private var confirmInstall = false
+    init(model: Model) {
+        self.model = model
+        library = model.library
+        updates = model.updates
+        searchHistory = model.searchHistory
+    }
     private var items: [Series] {
         switch model.section {
         case "收藏": return library.contents.favorites
         case "历史": return library.contents.history.map(\.series)
+        case "追更": return library.contents.following.map(\.series)
         case "找剧", "榜单", "推荐": return model.catalogRows
         case "账户": return model.cloudRows.map(\.series)
         default: return model.rows
@@ -20,7 +28,15 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: Binding<String?>(get: { model.navigation }, set: { if let value = $0 { model.navigate(value) } })) {
                 Section("发现") { ForEach(discoveryNavigation) { Label($0.title, systemImage: $0.icon).tag($0.title) } }
-                Section("本机片单") { ForEach(localNavigation) { Label($0.title, systemImage: $0.icon).tag($0.title) } }
+                Section("本机片单") {
+                    ForEach(localNavigation) { item in
+                        if item.title == "追更" && model.followUpdateCount > 0 {
+                            Label(item.title, systemImage: item.icon).tag(item.title).badge(model.followUpdateCount)
+                        } else {
+                            Label(item.title, systemImage: item.icon).tag(item.title)
+                        }
+                    }
+                }
                 Section("红果账号") { ForEach(accountNavigation) { Label($0.title, systemImage: $0.icon).tag($0.title) } }
                 Section { Label("Mac 更新", systemImage: "arrow.down.circle").tag("更新") }
             }.listStyle(.sidebar).disabled(model.busy)
@@ -47,14 +63,25 @@ struct ContentView: View {
                         Text("Mac 更新").font(.largeTitle.bold())
                         Text(updates.status).foregroundStyle(.secondary)
                         Button("检查 Mac 更新") { updates.check() }.disabled(updates.busy)
-                        if updates.available != nil { Button("下载并校验更新包") { updates.download() }.disabled(updates.busy) }
+                        if updates.downloaded != nil {
+                            Button("安装并重启") { confirmInstall = true }.disabled(updates.busy)
+                            Button("在访达中显示") { updates.revealDownload() }
+                        } else if updates.available != nil {
+                            Button("下载并校验更新包") { updates.download() }.disabled(updates.busy)
+                        }
                         if updates.busy { ProgressView().controlSize(.small) }
+                        Divider().padding(.vertical, 8)
+                        Text("诊断日志").font(.headline)
+                        Text(Diagnostics.shared.fileURL.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text("记录辅助服务与播放失败信息，不含账号凭据；反馈问题时可复制给开发者。")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("复制诊断信息") { model.copyDiagnostics() }
                         Spacer()
                     }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else { libraryView }
                 Divider()
                 HStack(spacing: 10) {
-                    if model.busy || model.cloudLoading { ProgressView().controlSize(.small) }
+                    if model.busy || model.playbackBusy || model.cloudLoading { ProgressView().controlSize(.small) }
                     Text(library.error ?? model.message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
                     if let account = model.account { Label(account.nickname ?? "已登录", systemImage: "person.crop.circle").font(.caption).foregroundStyle(.secondary) }
@@ -81,21 +108,35 @@ struct ContentView: View {
             while model.busy && !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
             if !Task.isCancelled && model.navigation == "搜索" && model.rows.isEmpty { model.navigate("首页") }
         }.frame(minWidth: 1000, minHeight: 720).tint(.orange).preferredColorScheme(model.preferredScheme)
+            .alert("安装 Mac 更新", isPresented: $confirmInstall) {
+                Button("取消", role: .cancel) {}
+                Button("退出并安装") { updates.install() }
+            } message: {
+                Text("应用会退出，替换完成后自动重启；安装失败会保留当前版本。")
+            }
     }
     private var libraryView: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.navigation).font(.largeTitle.bold())
-                    Text(model.section == "账户" ? "红果账号片单 · 本机记录独立保留" : "\(items.count) 部剧").font(.callout).foregroundStyle(.secondary)
+                    Text(model.section == "追更" ? "\(items.count) 部追更 · \(model.followUpdateCount) 部有更新" : model.section == "账户" ? "红果账号片单 · 本机记录独立保留" : "\(items.count) 部剧").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if model.section == "账户", model.account != nil {
                     Button { model.loadCloud() } label: { Label("刷新", systemImage: "arrow.clockwise") }.disabled(model.cloudLoading)
                 }
                 if model.section == "推荐" { Button("换一批") { model.loadCatalog(refresh: true) }.disabled(model.busy) }
+                if model.section == "追更" {
+                    Button { model.refreshFollows(force: true) } label: {
+                        Label(model.followChecking ? "检查中…" : "检查更新", systemImage: "arrow.clockwise")
+                    }.disabled(model.followChecking)
+                }
             }
             filters
+            if model.section == "追更", !model.followMessage.isEmpty {
+                Text(model.followMessage).font(.caption).foregroundStyle(.secondary)
+            }
             if model.section == "账户", model.account == nil {
                 emptyState("登录后查看账户片单", symbol: "person.crop.circle", detail: "账户历史、收藏与预约会随登录账号切换。") {
                     Button("扫码登录") { model.navigate("账户登录") }
@@ -108,7 +149,9 @@ struct ContentView: View {
                     Button("重新读取") { model.loadCloud() }
                 }
             } else if items.isEmpty {
-                emptyState(emptyTitle, symbol: model.section == "搜索" ? "magnifyingglass" : "rectangle.stack", detail: model.section == "搜索" ? "在窗口右上角输入剧名，按回车搜索。" : "可刷新账号片单，或浏览找剧与排行榜。") { EmptyView() }
+                emptyState(emptyTitle, symbol: model.section == "搜索" ? "magnifyingglass" : "rectangle.stack", detail: model.section == "搜索" ? "在窗口右上角输入剧名，按回车搜索。" : model.section == "追更" ? "在播放页点铃铛加入追更，有新集时会在这里显示。" : "可刷新账号片单，或浏览找剧与排行榜。") {
+                    if model.section == "搜索" { recentSearches }
+                }
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 155, maximum: 230), spacing: 20)], alignment: .leading, spacing: 24) {
@@ -126,6 +169,7 @@ struct ContentView: View {
         case "收藏": return "还没有本机收藏"
         case "历史": return "还没有本机观看记录"
         case "搜索": return model.query.isEmpty ? "找一部想看的剧" : "暂无搜索结果"
+        case "追更": return "还没有追更作品"
         default: return model.busy ? "正在加载…" : "暂无内容"
         }
     }
@@ -158,14 +202,20 @@ struct ContentView: View {
             else { model.open(series, trial: model.section == "推荐") }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
-                AsyncImage(url: URL(string: series.cover)) { image in image.resizable().scaledToFill() }
-                    placeholder: { Rectangle().fill(.gray.opacity(0.18)).overlay(Image(systemName: "film").foregroundStyle(.secondary)) }
+                RemoteImage(url: URL(string: series.cover), maxPixel: 480)
                     .frame(height: 225).frame(maxWidth: .infinity).clipped().cornerRadius(10)
                 Text(series.title).font(.headline).lineLimit(2).frame(height: 40, alignment: .topLeading)
                 Text(series.badge).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 if let cloud, let index = cloud.episodeIndex { Text("账号看到第 \(index + 1) 集").font(.caption).foregroundStyle(.orange) }
                 else if let record = library.history(series.id) { Text(record.label).font(.caption).foregroundStyle(.orange) }
                 if let publish = cloud?.publishText { Text(publish).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if model.section == "追更", let record = library.followRecord(series.id) {
+                    if let latest = model.followUpdates[series.id], latest > record.knownEpisodes {
+                        Text("更新至第 \(latest) 集").font(.caption).foregroundStyle(.orange)
+                    } else {
+                        Text("已追至第 \(record.knownEpisodes) 集").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 if model.section == "榜单", let rank = model.rankPositions[series.id] {
                     Text([rank.rank.map { "第 \($0) 名" } ?? "", rank.heat].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.orange)
                 }
@@ -173,12 +223,36 @@ struct ContentView: View {
         }.buttonStyle(.plain).disabled(model.busy).accessibilityLabel(series.title)
             .contextMenu {
                 Button(library.favorite(series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(series) }
+                if model.section == "追更" {
+                    Button("标记已读") { model.acknowledgeFollow(series.id) }
+                    Button("取消追更") { model.unfollow(series.id) }
+                }
                 if model.account?.loggedIn == true {
                     Button("加入账户收藏") { model.cloudFavorite(series, add: true) }
                     if model.section == "账户" && model.cloudType == "账户收藏" { Button("取消账户收藏") { model.cloudFavorite(series, add: false) } }
                 }
                 if model.section == "历史" { Button("删除本机观看记录") { library.removeHistory(series.id) } }
             }
+    }
+    private var recentSearches: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("最近搜索").font(.headline)
+                Spacer()
+                Button("清除") { searchHistory.clear() }.buttonStyle(.link)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(searchHistory.queries, id: \.self) { item in
+                    HStack(spacing: 6) {
+                        Button { model.query = item; model.search() } label: {
+                            Label(item, systemImage: "clock").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        }.buttonStyle(.bordered).disabled(model.busy)
+                        Button { searchHistory.remove(item) } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).help("删除这条搜索记录")
+                    }
+                }
+            }
+        }.frame(maxWidth: 560)
     }
     private func emptyState<Actions: View>(_ title: String, symbol: String, detail: String, @ViewBuilder actions: () -> Actions) -> some View {
         VStack(spacing: 16) {
@@ -187,6 +261,23 @@ struct ContentView: View {
             Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
             actions()
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// 播放失败提示与手动重试；自动降级尝试期间由状态栏提示，不显示该横幅。
+struct PlaybackFailureBanner: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        if let failure = model.playbackFailure {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(failure).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Spacer(minLength: 0)
+                Button("重试") { model.retryPlayback() }.controlSize(.small).disabled(model.playbackBusy)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
+        }
     }
 }
 
@@ -216,16 +307,22 @@ struct EpisodeView: View {
                 if model.preview {
                     Button("上一部") { model.moveRecommendation(-1) }.disabled(model.busy)
                     Button("下一部") { model.moveRecommendation(1) }.disabled(model.busy)
-                    Button("观看全集") { model.watchFull() }.disabled(model.busy)
+                    Button("观看全集") { model.watchFull() }.disabled(model.playbackBusy)
                 } else if let episode = model.episode {
-                    Button("下一集") { model.play(episode + 1) }.disabled(model.busy || episode + 1 >= detail.episodes.count)
+                    Button("下一集") { model.play(episode + 1) }.disabled(model.playbackBusy || episode + 1 >= detail.episodes.count)
                 }
             }
             ScrollViewReader { proxy in
                 ScrollView {
                     HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 12) {
-                        NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+                        Group {
+                            if model.miniPlayer {
+                                MiniPlayerPlaceholder(model: model)
+                            } else {
+                                NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                            }
+                        }
                             .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                             .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                             .frame(maxWidth: .infinity)
@@ -233,20 +330,31 @@ struct EpisodeView: View {
                             .cornerRadius(12)
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                         HStack(spacing: 12) {
-                            Button(model.resumeLabel) { model.resume() }.disabled(model.busy)
-                            DanmakuControl(danmaku: model.danmaku)
+                            Button(model.resumeLabel) { model.resume() }.disabled(model.playbackBusy)
+                            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
                             Menu("收藏") {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
                             }
+                            Button { model.toggleFollow(detail) } label: {
+                                Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
+                            }.buttonStyle(.borderless)
+                                .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
+                            Button { model.toggleMute() } label: {
+                                Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2")
+                            }.buttonStyle(.borderless).help(model.muted ? "取消静音" : "静音")
+                            Button { model.toggleMiniPlayer() } label: {
+                                Image(systemName: "rectangle.compress.vertical")
+                            }.buttonStyle(.borderless).help("迷你播放器")
                             Spacer(minLength: 0)
                             Menu("\(model.speed, specifier: "%g")×") {
                                 ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed) } }
                             }
                             Menu("\(String(model.quality))P") {
                                 ForEach([480, 720, 1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality) } }
-                            }.disabled(model.busy)
+                            }.disabled(model.playbackBusy)
                         }.controlSize(.small)
+                        PlaybackFailureBanner(model: model)
                         CommentsPanel(model: model, comments: model.comments, thread: model.commentThread, compact: true, embedded: true)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.05)))
@@ -273,7 +381,7 @@ struct EpisodeView: View {
                                     Button { model.play(pageStart + offset) } label: {
                                         Text("\(pageStart + offset + 1)").font(.body).frame(width: 34, height: 22)
                                     }.buttonStyle(.bordered)
-                                        .tint(model.episode == pageStart + offset ? .orange : .gray).disabled(model.busy)
+                                        .tint(model.episode == pageStart + offset ? .orange : .gray).disabled(model.playbackBusy)
                                 } else {
                                     // 末组不足一页时补透明占位，保持选集高度稳定，避免翻页时外层滚动位置跳动。
                                     Color.clear.frame(width: 34, height: 22)
@@ -288,8 +396,7 @@ struct EpisodeView: View {
                                         VStack(alignment: .leading, spacing: 6) {
                                             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit).frame(maxWidth: .infinity)
                                                 .overlay {
-                                                    AsyncImage(url: URL(string: work.series.cover)) { image in image.resizable().scaledToFill() }
-                                                        placeholder: { Rectangle().fill(.gray.opacity(0.18)).overlay(Image(systemName: "film")) }
+                                                    RemoteImage(url: URL(string: work.series.cover), maxPixel: 360)
                                                 }
                                                 .clipped().cornerRadius(10)
                                             Text(work.series.title).font(.headline).lineLimit(2).frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)

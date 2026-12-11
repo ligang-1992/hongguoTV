@@ -7,12 +7,12 @@ struct NavigationItem: Identifiable {
     var id: String { title }
 }
 let discoveryNavigation = [NavigationItem(title: "首页", icon: "play.rectangle.fill"), NavigationItem(title: "搜索", icon: "magnifyingglass"), NavigationItem(title: "找剧", icon: "square.grid.2x2"), NavigationItem(title: "榜单", icon: "chart.bar"), NavigationItem(title: "我的", icon: "person.crop.circle")]
-let localNavigation = [NavigationItem(title: "本机收藏", icon: "star"), NavigationItem(title: "本机历史", icon: "clock")]
+let localNavigation = [NavigationItem(title: "本机收藏", icon: "star"), NavigationItem(title: "本机历史", icon: "clock"), NavigationItem(title: "追更", icon: "bell")]
 let accountNavigation = [NavigationItem(title: "账户历史", icon: "clock.arrow.circlepath"), NavigationItem(title: "账户收藏", icon: "star.circle"), NavigationItem(title: "已上线预约", icon: "play.rectangle"), NavigationItem(title: "待上线预约", icon: "calendar"), NavigationItem(title: "账户登录", icon: "person.crop.circle")]
 
 extension Model {
     func navigate(_ destination: String) {
-        if showDetail { saveProgress(); player.pause() }
+        if showDetail { saveProgress(); library.flush(); player.pause() }
         homeGeneration = UUID(); homeWarmTask?.cancel(); homeWarmDetail = nil
         showDetail = false
         navigation = destination
@@ -28,5 +28,5 @@ extension Model {
         if destination == "首页" { loadHome(); return }
         loadSection()
     }
-    func backToLibrary() { saveProgress(); player.pause(); showDetail = false }
+    func backToLibrary() { saveProgress(); library.flush(); player.pause(); showDetail = false }
 }

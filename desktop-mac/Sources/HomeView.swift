@@ -36,12 +36,15 @@ extension Model {
         }
     }
     func togglePlayback() {
-        if player.rate > 0 { player.pause() } else { player.playImmediately(atRate: speed) }
+        if player.rate > 0 { player.pause(); saveProgress(); library.flush() }
+        else { player.playImmediately(atRate: speed) }
+        playing = player.rate > 0
+        refreshNowPlaying()
     }
     func skipPlayback(_ seconds: Double) {
         let now = player.currentTime().seconds
         guard now.isFinite else { return }
-        player.seek(to: CMTime(seconds: max(0, now + seconds), preferredTimescale: 600))
+        seekPlayback(to: max(0, now + seconds))
     }
 }
 
@@ -61,7 +64,13 @@ struct HomeFeedView: View {
             }
             if let detail = model.detail, model.showDetail {
                 HStack(alignment: .top, spacing: 24) {
-                    NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+                    Group {
+                        if model.miniPlayer {
+                            MiniPlayerPlaceholder(model: model)
+                        } else {
+                            NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                        }
+                    }
                         .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                         .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                         .frame(maxWidth: .infinity)
@@ -76,12 +85,17 @@ struct HomeFeedView: View {
                             Text(detail.series.description).foregroundStyle(.secondary).lineLimit(8)
                             Button { model.watchFull() } label: {
                                 Label("观看全集 · 共 \(detail.episodes.count) 集", systemImage: "play.fill").frame(maxWidth: .infinity)
-                            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.busy)
+                            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.playbackBusy)
                             Menu("收藏作品") {
                                 Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
                                 if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
                             }
-                            DanmakuControl(danmaku: model.danmaku)
+                            Button { model.toggleFollow(detail) } label: {
+                                Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
+                            }.buttonStyle(.borderless)
+                                .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
+                            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
+                            PlaybackFailureBanner(model: model)
                     Button { model.showComments = true } label: { Label("评论与剧评", systemImage: "text.bubble") }.disabled(model.episode == nil)
                             Divider()
                             HStack {

@@ -23,6 +23,7 @@ private final class PlaybackWindow: NSWindow {
     var isOpen: Bool { window != nil }
     init(player: AVPlayer, model: Model? = nil) { self.player = player; self.model = model; super.init() }
     func show() {
+        model?.closeMiniPlayer()
         guard window == nil else { window?.makeKeyAndOrderFront(nil); return }
         let now = player.currentTime().seconds, length = player.currentItem?.duration.seconds ?? 0
         position = now.isFinite ? max(0, now) : 0
@@ -60,6 +61,7 @@ private final class PlaybackWindow: NSWindow {
                 return nil
             }
             if event.type == .keyDown && event.keyCode == 49 { self.togglePlayback(); return nil }
+            if event.type == .keyDown && event.keyCode == 46 { self.model?.toggleMute(); self.revealControls(); return nil }
             self.revealControls()
             return event
         }
@@ -107,7 +109,7 @@ private final class PlaybackWindow: NSWindow {
     }
 }
 
-private struct CleanVideo: NSViewRepresentable {
+struct CleanVideo: NSViewRepresentable {
     let player: AVPlayer
     var model: Model? = nil
     func makeNSView(context: Context) -> AVPlayerView {
@@ -127,7 +129,8 @@ private struct FullscreenSurface: View {
         ZStack {
             Color.black
             CleanVideo(player: playback.player)
-            if let model = playback.model { DanmakuOverlay(model: model, danmaku: model.danmaku) }
+            if let model = playback.model { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+            if let model = playback.model { FullscreenFailure(model: model) }
             if playback.controlsVisible {
                 VStack {
                     HStack {
@@ -139,7 +142,7 @@ private struct FullscreenSurface: View {
                     Spacer()
                     VStack(spacing: 16) {
                         Slider(value: Binding(get: { min(playback.position, max(1, playback.duration)) }, set: { value in
-                            playback.player.seek(to: CMTime(seconds: value, preferredTimescale: 600)); playback.revealControls()
+                            playback.player.seek(to: CMTime(seconds: value, preferredTimescale: 600)); if let model = playback.model { model.refreshNowPlaying() }; playback.revealControls()
                         }), in: 0...max(1, playback.duration))
                         HStack(spacing: 20) {
                             Button { playback.togglePlayback() } label: { Image(systemName: playback.playing ? "pause.fill" : "play.fill").font(.title2) }
@@ -166,6 +169,23 @@ private struct FullscreenSurface: View {
     }
     private func clock(_ value: Double) -> String { let seconds = Int(max(0, value)); return String(format: "%02d:%02d", seconds / 60, seconds % 60) }
 }
+/// 全屏播放失败提示：全屏下看不到底部状态栏，需要单独的重试入口。
+private struct FullscreenFailure: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        if let failure = model.playbackFailure {
+            VStack(spacing: 14) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange)
+                Text(failure).font(.callout).multilineTextAlignment(.center).frame(maxWidth: 420)
+                Button("重试") { model.retryPlayback() }.disabled(model.playbackBusy)
+            }
+            .padding(28)
+            .background(RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.78)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        }
+    }
+}
+
 private struct FullscreenTitle: View {
     @ObservedObject var model: Model
     var body: some View {
@@ -181,12 +201,16 @@ private struct FullscreenSettings: View {
     var body: some View {
         Group {
             if model.preview { Button("观看全集") { model.watchFull(); playback.panelOpen = true } }
-            DanmakuControl(danmaku: model.danmaku)
+            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
             Button("评论") { playback.commentsOpen.toggle(); playback.panelOpen = false; playback.revealControls() }
             Button("选集") { playback.panelOpen.toggle(); playback.commentsOpen = false; playback.revealControls() }
+            Button { model.toggleMute() } label: {
+                Label(model.muted ? "取消静音" : "静音", systemImage: model.muted ? "speaker.slash.fill" : "speaker.wave.2")
+            }
+            Button("迷你播放") { model.toggleMiniPlayer() }
             Menu("\(String(model.quality))P") {
                 ForEach([480,720,1080], id: \.self) { quality in Button("\(quality)P") { model.changeQuality(quality); playback.revealControls() } }
-            }.disabled(model.busy)
+            }.disabled(model.playbackBusy)
             Menu("\(model.speed, specifier: "%g")×") {
                 ForEach([Float(0.5),0.75,1,1.25,1.5,2], id: \.self) { speed in Button("\(speed, specifier: "%g")×") { model.changeSpeed(speed); playback.revealControls() } }
             }
@@ -220,7 +244,7 @@ private struct FullscreenEpisodes: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 55))], spacing: 12) {
                     ForEach(EpisodeRange.start(displayPage)..<EpisodeRange.end(displayPage, count: count), id: \.self) { index in
                         Button("\(index + 1)") { model.play(index); playback.panelOpen = false; playback.revealControls() }
-                            .buttonStyle(.bordered).tint(model.episode == index ? .orange : .gray).disabled(model.busy)
+                            .buttonStyle(.bordered).tint(model.episode == index ? .orange : .gray).disabled(model.playbackBusy)
                     }
                 }
             }
@@ -245,6 +269,9 @@ private struct FullscreenEpisodes: View {
         controlsStyle = .inline
         showsFullScreenToggleButton = false
         videoGravity = .resizeAspect
+        // 主播放器原生控制条提供画中画按钮；全屏由独立窗口承载。
+        allowsPictureInPicturePlayback = true
+        pictureInPictureDelegate = self
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
     override func viewDidMoveToWindow() {
@@ -274,6 +301,15 @@ private struct FullscreenEpisodes: View {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
     }
     func detach() { removeKeyMonitor(); fullscreenPlayback?.close(); fullscreenPlayback = nil; player = nil }
+}
+
+extension AutoHidingPlayerView: AVPlayerViewPictureInPictureDelegate {
+    nonisolated func playerViewDidStartPicture(inPicture playerView: AVPlayerView) {
+        Task { @MainActor [weak self] in self?.model?.pictureInPicture = true }
+    }
+    nonisolated func playerViewDidStopPicture(inPicture playerView: AVPlayerView) {
+        Task { @MainActor [weak self] in self?.model?.pictureInPicture = false }
+    }
 }
 struct NativePlayer: NSViewRepresentable {
     let player: AVPlayer
