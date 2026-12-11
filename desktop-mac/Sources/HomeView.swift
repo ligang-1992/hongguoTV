@@ -75,8 +75,8 @@ struct HomeFeedView: View {
                         .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                         .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
                         .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
                         .overlay(alignment: .bottom) {
                             if !model.miniPlayer { PlayerControlsOverlay(model: model) }
                         }
