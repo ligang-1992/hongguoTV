@@ -29,6 +29,7 @@ struct MacManifest: Decodable {
     @Published var status = "Mac 更新独立发布，TV 仍为主要维护目标"
     @Published var busy = false
     @Published var available: MacManifest?
+    @Published var downloaded: URL?
     private let base = "https://gitcode.com/tsukiyo-zero/hongguoTV/releases/download/mac-stable/"
     private let session = URLSession(configuration: .ephemeral, delegate: AllowedRedirects(), delegateQueue: nil)
     nonisolated private static func accepted(_ url: URL?) -> Bool {
@@ -41,7 +42,7 @@ struct MacManifest: Decodable {
         }
     }
     func check() {
-        guard !busy else { return }; busy = true; available = nil
+        guard !busy else { return }; busy = true; available = nil; downloaded = nil
         Task {
             defer { busy = false }
             do {
@@ -76,9 +77,42 @@ struct MacManifest: Decodable {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let destination = folder.appendingPathComponent(manifest.fileName)
                 try FileManager.default.copyItem(at: temporary, to: destination)
-                status = "下载和校验完成：请解压后退出旧版，将新版拖入应用程序替换。"
-                NSWorkspace.shared.activateFileViewerSelecting([destination])
+                downloaded = destination
+                status = "下载和校验完成，可安装并重启，或在访达中手动替换。"
             } catch { status = "更新下载或校验失败，请重试。" }
+        }
+    }
+
+    func revealDownload() {
+        if let downloaded { NSWorkspace.shared.activateFileViewerSelecting([downloaded]) }
+    }
+
+    /// 校验通过后的一键安装：解压、复制到目标目录旁，退出后由脚本替换并重启。
+    func install() {
+        guard !busy, let manifest = available, let zip = downloaded else { return }
+        busy = true
+        status = "正在准备安装…"
+        Task {
+            defer { busy = false }
+            do {
+                try manifest.validate()
+                let destination = UpdateInstaller.currentApp()
+                guard UpdateInstaller.canInstall(to: destination) else {
+                    throw UpdateInstallError(message: "应用所在目录不可写，请改为手动替换。")
+                }
+                let workRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("HongguoTVMac/updates/install-\(UUID().uuidString)", isDirectory: true)
+                let prepared = try await Task.detached(priority: .userInitiated) {
+                    try UpdateInstaller.prepare(zip: zip, manifest: manifest, destination: destination, workRoot: workRoot)
+                }.value
+                try UpdateInstaller.launch(prepared, destination: destination)
+                status = "即将退出并替换应用…"
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                NSApp.terminate(nil)
+            } catch {
+                status = error.localizedDescription
+                Diagnostics.shared.warn("更新安装失败 \(error.localizedDescription)")
+            }
         }
     }
 }

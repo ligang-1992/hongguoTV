@@ -6,7 +6,7 @@ TESTDIR=$(mktemp -d)
 trap 'rm -rf "$TESTDIR"' EXIT
 swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/Models.swift" "$ROOT/desktop-mac/Sources/LocalLibrary.swift" "$ROOT/desktop-mac/tests/LibraryTests.swift" -o "$TESTDIR/library"
 "$TESTDIR/library"
-swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/MacUpdates.swift" "$ROOT/desktop-mac/tests/MacUpdateTests.swift" -o "$TESTDIR/updates"
+swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/MacUpdates.swift" "$ROOT/desktop-mac/Sources/UpdateInstaller.swift" "$ROOT/desktop-mac/Sources/Diagnostics.swift" "$ROOT/desktop-mac/tests/MacUpdateTests.swift" -o "$TESTDIR/updates"
 "$TESTDIR/updates"
 SOURCES=()
 for source in "$ROOT/desktop-mac/Sources/"*.swift; do
@@ -38,6 +38,8 @@ swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tes
 "$TESTDIR/playback-system"
 swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/FollowTests.swift" -o "$TESTDIR/follow"
 "$TESTDIR/follow"
+swiftc -disable-sandbox -parse-as-library "${SOURCES[@]}" "$ROOT/desktop-mac/tests/UpdateInstallerTests.swift" -o "$TESTDIR/update-installer"
+"$TESTDIR/update-installer"
 swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/SearchHistory.swift" "$ROOT/desktop-mac/tests/SearchHistoryTests.swift" -o "$TESTDIR/search-history"
 "$TESTDIR/search-history"
 swiftc -disable-sandbox -parse-as-library "$ROOT/desktop-mac/Sources/DanmakuSettings.swift" "$ROOT/desktop-mac/tests/DanmakuSettingsTests.swift" -o "$TESTDIR/danmaku-settings"

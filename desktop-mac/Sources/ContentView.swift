@@ -7,6 +7,7 @@ struct ContentView: View {
     @ObservedObject var library: LocalLibrary
     @ObservedObject var updates: MacUpdates
     @ObservedObject var searchHistory: SearchHistory
+    @State private var confirmInstall = false
     init(model: Model) {
         self.model = model
         library = model.library
@@ -62,7 +63,12 @@ struct ContentView: View {
                         Text("Mac 更新").font(.largeTitle.bold())
                         Text(updates.status).foregroundStyle(.secondary)
                         Button("检查 Mac 更新") { updates.check() }.disabled(updates.busy)
-                        if updates.available != nil { Button("下载并校验更新包") { updates.download() }.disabled(updates.busy) }
+                        if updates.downloaded != nil {
+                            Button("安装并重启") { confirmInstall = true }.disabled(updates.busy)
+                            Button("在访达中显示") { updates.revealDownload() }
+                        } else if updates.available != nil {
+                            Button("下载并校验更新包") { updates.download() }.disabled(updates.busy)
+                        }
                         if updates.busy { ProgressView().controlSize(.small) }
                         Divider().padding(.vertical, 8)
                         Text("诊断日志").font(.headline)
@@ -102,6 +108,12 @@ struct ContentView: View {
             while model.busy && !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
             if !Task.isCancelled && model.navigation == "搜索" && model.rows.isEmpty { model.navigate("首页") }
         }.frame(minWidth: 1000, minHeight: 720).tint(.orange).preferredColorScheme(model.preferredScheme)
+            .alert("安装 Mac 更新", isPresented: $confirmInstall) {
+                Button("取消", role: .cancel) {}
+                Button("退出并安装") { updates.install() }
+            } message: {
+                Text("应用会退出，替换完成后自动重启；安装失败会保留当前版本。")
+            }
     }
     private var libraryView: some View {
         VStack(alignment: .leading, spacing: 18) {
