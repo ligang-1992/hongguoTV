@@ -68,15 +68,17 @@ struct HomeFeedView: View {
                         if model.miniPlayer {
                             MiniPlayerPlaceholder(model: model)
                         } else {
-                            NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                            NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
                         }
                     }
+                        // 与播放页一致：容器贴合视频比例，不再额外撑满整列。
                         .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                         .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
-                        .frame(maxWidth: .infinity)
                         .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
-                        .cornerRadius(12)
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                        // 外层只负责占满可用宽度，画面容器保持贴合视频比例。
+                        .frame(maxWidth: .infinity)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             Text("首集试播").font(.caption.bold()).foregroundStyle(.orange)

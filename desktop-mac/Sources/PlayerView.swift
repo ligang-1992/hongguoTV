@@ -266,7 +266,8 @@ private struct FullscreenEpisodes: View {
     var fillsVideo = false
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        controlsStyle = .inline
+        // 浮层控制条覆盖在画面底部，避免内联控制条占用视频高度，让画面贴住容器边缘。
+        controlsStyle = .floating
         showsFullScreenToggleButton = false
         videoGravity = .resizeAspect
         // 主播放器原生控制条提供画中画按钮；全屏由独立窗口承载。

@@ -323,12 +323,14 @@ struct EpisodeView: View {
                                 NativePlayer(player: model.player, model: model, fillsVideo: true).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
                             }
                         }
+                            // 播放器容器按视频比例收紧，避免外层再撑满后把画面留在圆角内侧。
                             .aspectRatio(model.videoAspectRatio, contentMode: .fit)
                             .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
-                            .frame(maxWidth: .infinity)
                             .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
-                            .cornerRadius(12)
-                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                            // 外层只负责占满列宽，不再把背景撑到画面之外。
+                            .frame(maxWidth: .infinity)
                         HStack(spacing: 12) {
                             Button(model.resumeLabel) { model.resume() }.disabled(model.playbackBusy)
                             DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
