@@ -21,7 +21,6 @@ import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.media3.common.*
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -3185,6 +3184,7 @@ class MainActivity : Activity() {
                                     "HongguoTV",
                                     "Playback first frame episode=${episodeIndex+1} preloaded=${prefetched!=null} reused=$reuse elapsedMs=${android.os.SystemClock.elapsedRealtime()-playbackStarted}",
                                 )
+                                PlaybackCoordinator.firstFrame(playbackStarted, coldStart = prefetched == null)
                             }
                         }
 
@@ -3702,11 +3702,7 @@ class MainActivity : Activity() {
     private fun ensurePlayer(): ExoPlayer =
         player
             ?: run {
-                val load =
-                    DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(15000, 30000, 1000, 2000)
-                        .setTargetBufferBytes(12 * 1024 * 1024)
-                        .build()
+                val load = PlaybackCoordinator.loadControl()
                 val mode = DecoderMode.read(decoderPrefs)
                 val renderers =
                     androidx.media3.exoplayer
@@ -3781,7 +3777,10 @@ class MainActivity : Activity() {
         controls.visibility = View.GONE
         val source =
             androidx.media3.exoplayer.hls.HlsMediaSource.Factory(
-                androidx.media3.datasource.DefaultDataSource.Factory(this),
+                PlaybackCache.wrap(
+                    this,
+                    androidx.media3.datasource.DefaultDataSource.Factory(this),
+                ),
             )
                 .createMediaSource(
                     MediaItem.Builder()
@@ -3815,6 +3814,7 @@ class MainActivity : Activity() {
                 playerListener?.let { player?.removeListener(it) }
                 playerListener = null
                 val p = ensurePlayer()
+                val relayStarted = android.os.SystemClock.elapsedRealtime()
                 val relayListener =
                     object : Player.Listener {
                         private fun active() =
@@ -3823,7 +3823,10 @@ class MainActivity : Activity() {
                                 p.currentMediaItem?.mediaId == requestedId
 
                         override fun onRenderedFirstFrame() {
-                            if (active() && waitingForFirstFrame) playbackFirstFrame()
+                            if (active() && waitingForFirstFrame) {
+                                playbackFirstFrame()
+                                PlaybackCoordinator.firstFrame(relayStarted, coldStart = false)
+                            }
                         }
 
                         override fun onPlaybackStateChanged(state: Int) {

@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "HongguoTVNative"
 
-include(":core", ":app")
+include(":core", ":shared", ":app")

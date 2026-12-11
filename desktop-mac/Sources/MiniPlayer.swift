@@ -64,7 +64,7 @@ struct MiniPlayerView: View {
     let controller: MiniPlayerController
 
     var body: some View {
-        NativePlayer(player: model.player, model: model, fillsVideo: true)
+        NativePlayer(player: model.player, model: model, fillsVideo: true, nativeControls: true)
             .background(Color.black)
             .overlay(alignment: .top) {
                 HStack(spacing: 10) {

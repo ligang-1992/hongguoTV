@@ -89,9 +89,12 @@ import AppKit
     var followTask: Task<Void, Never>?
     var followCheckedAt: Date? = UserDefaults.standard.object(forKey: "followCheckedAt") as? Date
     @Published private(set) var muted = PlaybackPreferences.muted()
+    @Published var volume = PlaybackPreferences.volume()
     @Published var miniPlayer = false
     /// 播放器时间控制状态，用于迷你播放器等非 AVPlayerView 控件刷新按钮。
     @Published var playing = false
+    private var firstFrameObserver: Any?
+    private var resourceLoaderDelegate: DecryptResourceLoader?
     private var volumeObservation: NSKeyValueObservation?
     private var muteObservation: NSKeyValueObservation?
     lazy var miniPlayerController = MiniPlayerController()
@@ -138,6 +141,7 @@ import AppKit
     var homeWarmQuality: Int?
     var homeGeneration = UUID()
     private var warmNextTask: Task<Void, Never>?
+    private var warmCurrentTask: Task<Void, Never>?
     @Published var homeCategory = "ALL"
     private var cloudResume: (Int, Double)?
     private var helper: Process?
@@ -157,10 +161,11 @@ import AppKit
         self.library = library ?? LocalLibrary()
         self.searchHistory = searchHistory ?? SearchHistory()
         self.danmakuSettings = danmakuSettings ?? DanmakuSettings()
-        player.volume = PlaybackPreferences.volume()
+        player.volume = volume
         player.isMuted = PlaybackPreferences.muted()
-        volumeObservation = player.observe(\.volume, options: [.new]) { player, _ in
+        volumeObservation = player.observe(\.volume, options: [.new]) { [weak self] player, _ in
             UserDefaults.standard.set(player.volume, forKey: "playerVolume")
+            Task { @MainActor [weak self] in self?.volume = player.volume }
         }
         muteObservation = player.observe(\.isMuted, options: [.new]) { [weak self] player, _ in
             UserDefaults.standard.set(player.isMuted, forKey: "playerMuted")
@@ -175,10 +180,15 @@ import AppKit
                 else {
                     self.fallbackAttempts = 0
                     self.playbackFailure = nil
+                    let size = item.presentationSize
+                    if size.width > 0, size.height > 0, size != self.videoSize {
+                        self.videoSize = size
+                    }
+                    self.tuneBuffer(item)
                 }
             }
         }
-        // 画面尺寸在视频加载完成后才可用；宽高就绪后驱动容器在 16:9 与竖屏比例间切换。
+        // 画面尺寸在视频加载完成后才可用；宽高就绪后驱动容器按真实宽高比调整。
         videoSizeObservation = player.observe(\.currentItem?.presentationSize, options: [.new, .initial]) { [weak self] player, _ in
             let size = player.currentItem?.presentationSize ?? .zero
             Task { @MainActor [weak self] in self?.videoSize = size }
@@ -353,6 +363,7 @@ import AppKit
             self.saveProgress()
             self.library.flush()
             self.warmNextTask?.cancel(); self.warmNextTask = nil
+            self.warmCurrentTask?.cancel(); self.warmCurrentTask = nil
             self.activeQuality = nil; self.fallbackAttempts = 0; self.playbackFailure = nil
             self.player.pause(); self.player.replaceCurrentItem(with: nil)
             self.videoSize = .zero
@@ -372,11 +383,37 @@ import AppKit
                 } catch { if !Task.isCancelled { self.relatedMessage = "相关作品暂时无法加载" } }
             }
             self.message = "选择集数开始播放 · 共 \(detail.episodes.count) 集"
+            self.warmCurrentEpisode(detail)
+        }
+    }
+
+    /// 详情页打开就预热续播/第一集，把播放接口和解密头从点击路径移到浏览阶段。
+    private func warmCurrentEpisode(_ detail: Detail) {
+        warmCurrentTask?.cancel()
+        guard !detail.episodes.isEmpty else { return }
+        var target = 0
+        if let saved = library.history(detail.series.id),
+           let index = detail.episodes.firstIndex(of: saved.episodeID) {
+            target = saved.completed && index + 1 < detail.episodes.count ? index + 1 : index
+        }
+        let id = detail.episodes[target]
+        let series = detail.series.id
+        let selected = activeQuality ?? quality
+        warmCurrentTask = Task {
+            do {
+                try await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, self.detail?.series.id == series else { return }
+                let _: OperationResult = try await self.request("warm-episode", ["id": id, "quality": String(selected)])
+                Diagnostics.shared.info("已预热当前集 \(selected)P")
+            } catch {
+                // 预热失败不影响正式播放。
+            }
         }
     }
     func play(_ index: Int, position: Double = 0, autoplay: Bool = true, trial: Bool = false) {
         guard let detail, detail.episodes.indices.contains(index) else { return }
         let preferred = activeQuality ?? quality
+        let requestStarted = Date()
         performPlayback {
             self.saveProgress()
             self.library.flush()
@@ -400,11 +437,35 @@ import AppKit
             }
             guard let result else { return }
             guard !Task.isCancelled else { return }
-            guard let url = URL(string: result.url), url.host == "127.0.0.1" else { throw URLError(.badURL) }
+            guard let url = URL(string: result.url) else { throw URLError(.badURL) }
+            let isDirect = result.direct == true && PlaybackCoordinator.shared.shouldDirect(url: url, hasKey: false)
+            guard isDirect || url.host == "127.0.0.1" else { throw URLError(.badURL) }
             self.player.pause()
             self.danmaku.clear()
             self.videoSize = .zero
-            self.player.replaceCurrentItem(with: AVPlayerItem(url: url))
+            let item: AVPlayerItem
+            let asset: AVURLAsset
+            if !isDirect,
+               let total = result.total,
+               total > 0,
+               UserDefaults.standard.bool(forKey: "macResourceLoader"),
+               let customURL = URL(string: "guoying-decrypt://video/\(UUID().uuidString)") {
+                let loader = DecryptResourceLoader(remoteURL: url, total: total)
+                asset = AVURLAsset(url: customURL, options: ["AVURLAssetUsesNoPersistentCacheKey": true])
+                asset.resourceLoader.setDelegate(loader, queue: loader.queue)
+                self.resourceLoaderDelegate = loader
+                Diagnostics.shared.info("实验启用 AVAssetResourceLoader 解密桥")
+            } else {
+                self.resourceLoaderDelegate = nil
+                asset = self.playbackAsset(url: url, headers: result.headers)
+            }
+            item = AVPlayerItem(asset: asset)
+            item.preferredForwardBufferDuration = 3
+            self.player.automaticallyWaitsToMinimizeStalling = false
+            self.player.replaceCurrentItem(with: item)
+            self.observeFirstFrame(since: requestStarted)
+            Diagnostics.shared.info("播放地址就绪 \(Int(Date().timeIntervalSince(requestStarted) * 1000))ms\(result.direct == true ? "（直连）" : "")")
+            if let prepareMs = result.prepareMs { Diagnostics.shared.info("辅助服务准备 \(prepareMs)ms") }
             self.activeSeries = detail.series; self.activeEpisodeID = detail.episodes[index]; self.activeEpisodeIndex = index
             self.activeTrial = trial; self.preview = trial
             self.episode = index; self.actualQuality = result.quality
@@ -420,6 +481,32 @@ import AppKit
         }
     }
 
+    /// 参考 MyDouyin：短/小视频尽快起播，长视频或 4K 再扩大缓冲等待网络。
+    private func tuneBuffer(_ item: AVPlayerItem) {
+        PlaybackCoordinator.shared.apply(to: item, player: player)
+    }
+
+    private func playbackAsset(url: URL, headers: [String: String]?) -> AVURLAsset {
+        var options: [String: Any] = ["AVURLAssetUsesNoPersistentCacheKey": true]
+        if let headers, !headers.isEmpty {
+            options["AVURLAssetHTTPHeaderFieldsKey"] = headers
+        }
+        return AVURLAsset(url: url, options: options)
+    }
+
+    private func observeFirstFrame(since started: Date) {
+        if let firstFrameObserver { player.removeTimeObserver(firstFrameObserver); self.firstFrameObserver = nil }
+        firstFrameObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] time in
+            guard time.seconds > 0 else { return }
+            Task { @MainActor [weak self] in self?.finishFirstFrame(since: started) }
+        }
+    }
+
+    private func finishFirstFrame(since started: Date) {
+        if let observer = firstFrameObserver { player.removeTimeObserver(observer); firstFrameObserver = nil }
+        Diagnostics.shared.info("首帧 \(Int(Date().timeIntervalSince(started) * 1000))ms")
+    }
+
     /// 播放开始后延迟预取下一集开头；只占一个辅助服务缓存槽，失败不影响当前播放。
     private func warmNextEpisode() {
         warmNextTask?.cancel()
@@ -430,7 +517,7 @@ import AppKit
         let series = detail.series.id
         warmNextTask = Task {
             do {
-                try await Task.sleep(nanoseconds: 1_500_000_000)
+                try await Task.sleep(nanoseconds: 800_000_000)
                 guard !Task.isCancelled, self.detail?.series.id == series, self.episode == index else { return }
                 let _: OperationResult = try await self.request("warm-episode", ["id": next, "quality": String(selected)])
                 Diagnostics.shared.info("已预取下一集 \(selected)P")
@@ -589,6 +676,11 @@ import AppKit
         muted = player.isMuted
         refreshNowPlaying()
     }
+    func setVolume(_ value: Float) {
+        let clamped = min(1, max(0, value))
+        volume = clamped
+        player.volume = clamped
+    }
     func changeQuality(_ value: Int) {
         guard QualityFallback.ladder.contains(value) else { return }
         quality = value; UserDefaults.standard.set(value, forKey: "playbackQuality")
@@ -601,6 +693,7 @@ import AppKit
         comments.clear(); commentThread.clear(); danmaku.clear(); fullscreenPlayback.close(); homeWarmTask?.cancel(); homeWarmDetail = nil; pendingHomeSeries = nil
         if miniPlayer { miniPlayerController.close() }
         warmNextTask?.cancel(); warmNextTask = nil
+        warmCurrentTask?.cancel(); warmCurrentTask = nil
         stopping = true; pendingNext = false; pendingTrial = false; pendingResume = false; pendingFallback = nil; relatedTask?.cancel(); loginTask?.cancel(); uploadTask?.cancel(); cloudTask?.cancel()
         playbackAction?.cancel(); playbackAction = nil; playbackBusy = false
         followTask?.cancel(); followTask = nil; followChecking = false
@@ -608,6 +701,7 @@ import AppKit
         Diagnostics.shared.info("应用退出")
         Diagnostics.shared.flush()
         if let progressObserver { player.removeTimeObserver(progressObserver); self.progressObserver = nil }
+        if let firstFrameObserver { player.removeTimeObserver(firstFrameObserver); self.firstFrameObserver = nil }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
         timeControlObservation?.invalidate(); timeControlObservation = nil
         volumeObservation?.invalidate(); volumeObservation = nil

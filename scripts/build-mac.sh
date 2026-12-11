@@ -8,6 +8,8 @@ export JAVA_HOME="$JDK"
 GRADLE="${HONGGUOTV_GRADLE:-gradle}"
 DEST="$ROOT/outputs/mac"
 APP="$DEST/果映TV.app"
+SHARED_FRAMEWORK="$ROOT/kotlin-tv/shared/build/bin/macosArm64/debugFramework"
+"$GRADLE" -p "$ROOT/kotlin-tv" :shared:linkDebugFrameworkMacosArm64 --console=plain
 "$GRADLE" -p "$ROOT/desktop-mac" :desktop:installDist --console=plain
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/lib"
 find "$APP/Contents/Resources/lib" -maxdepth 1 -name '*.jar' -delete
@@ -24,6 +26,7 @@ if [ ! -x "$APP/Contents/Resources/runtime/bin/java" ] || [ "$(cat "$STAMP" 2>/d
     printf '%s' "$SIGNATURE" > "$STAMP"
 fi
 swiftc -disable-sandbox -parse-as-library -O -target "$(uname -m)-apple-macosx13.0" \
+    -F "$SHARED_FRAMEWORK" -framework PlaybackShared \
     "$ROOT/desktop-mac/Sources/"*.swift -o "$APP/Contents/MacOS/hongguoMac"
 cp "$ROOT/desktop-mac/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$ROOT/desktop-mac/Info.plist" "$APP/Contents/Info.plist"

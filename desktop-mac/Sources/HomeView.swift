@@ -64,19 +64,51 @@ struct HomeFeedView: View {
             }
             if let detail = model.detail, model.showDetail {
                 HStack(alignment: .top, spacing: 24) {
-                    Group {
-                        if model.miniPlayer {
-                            MiniPlayerPlaceholder(model: model)
-                        } else {
-                            NativePlayer(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Group {
+                            if model.miniPlayer {
+                                MiniPlayerPlaceholder(model: model)
+                            } else {
+                                PlayerLayerView(player: model.player, model: model).overlay { DanmakuOverlay(model: model, danmaku: model.danmaku, settings: model.danmakuSettings) }
+                            }
                         }
+                            // 与播放页一致：容器贴合视频比例，不再额外撑满整列。
+                            .aspectRatio(model.videoAspectRatio, contentMode: .fit)
+                            .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
+                            .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                            .overlay(alignment: .bottom) {
+                                if !model.miniPlayer { PlayerControlsOverlay(model: model) }
+                            }
+                            // 外层只负责占满可用宽度，画面容器保持贴合视频比例。
+                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 10) {
+                            Menu {
+                                Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
+                                if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
+                            } label: {
+                                Label(library.favorite(detail.series.id) ? "已收藏" : "收藏作品", systemImage: library.favorite(detail.series.id) ? "heart.fill" : "heart")
+                            }
+                            Button { model.toggleFollow(detail) } label: {
+                                Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
+                            }.buttonStyle(.borderless)
+                                .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
+                            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
+                            Button { model.showComments = true } label: { Label("评论与剧评", systemImage: "text.bubble") }
+                                .disabled(model.episode == nil)
+                            Spacer(minLength: 0)
+                        }
+                        HStack(spacing: 10) {
+                            Button { model.moveRecommendation(-1) } label: { Label("上一部", systemImage: "chevron.up") }
+                            Button { model.moveRecommendation(1) } label: { Label("下一部", systemImage: "chevron.down") }
+                            Spacer(minLength: 0)
+                            Text("↑↓ 切换作品 · 空格 播放/暂停 · ←→ 快退/快进 10 秒 · 回车 全屏")
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }.disabled(model.busy)
+                        PlaybackFailureBanner(model: model)
                     }
-                        .aspectRatio(model.videoAspectRatio, contentMode: .fit)
-                        .frame(maxHeight: model.videoIsPortrait ? model.portraitMaxHeight : nil)
-                        .frame(maxWidth: .infinity)
-                        .background(VideoSurfaceBackground(portrait: model.videoIsPortrait))
-                        .cornerRadius(12)
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             Text("首集试播").font(.caption.bold()).foregroundStyle(.orange)
@@ -86,23 +118,6 @@ struct HomeFeedView: View {
                             Button { model.watchFull() } label: {
                                 Label("观看全集 · 共 \(detail.episodes.count) 集", systemImage: "play.fill").frame(maxWidth: .infinity)
                             }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.playbackBusy)
-                            Menu("收藏作品") {
-                                Button(library.favorite(detail.series.id) ? "取消本机收藏" : "加入本机收藏") { library.toggleFavorite(detail.series) }
-                                if model.account?.loggedIn == true { Button("加入账户收藏") { model.cloudFavorite(detail.series, add: true) } }
-                            }
-                            Button { model.toggleFollow(detail) } label: {
-                                Image(systemName: library.isFollowing(detail.series.id) ? "bell.fill" : "bell")
-                            }.buttonStyle(.borderless)
-                                .help(library.isFollowing(detail.series.id) ? "取消追更" : "加入追更")
-                            DanmakuControl(danmaku: model.danmaku, settings: model.danmakuSettings)
-                            PlaybackFailureBanner(model: model)
-                    Button { model.showComments = true } label: { Label("评论与剧评", systemImage: "text.bubble") }.disabled(model.episode == nil)
-                            Divider()
-                            HStack {
-                                Button { model.moveRecommendation(-1) } label: { Label("上一部", systemImage: "chevron.up") }
-                                Button { model.moveRecommendation(1) } label: { Label("下一部", systemImage: "chevron.down") }
-                            }.disabled(model.busy)
-                            Text("↑ ↓ 切换作品\n空格播放 / 暂停\n← → 快退 / 快进 10 秒\n回车 切换全屏").font(.caption).foregroundStyle(.secondary)
                             Text("试播不写入观看历史；观看全集后开始记录进度。")
                                 .font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
