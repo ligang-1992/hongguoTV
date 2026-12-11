@@ -9,7 +9,7 @@
 - 阶段 0：TV 首帧指标已接入 shared `PlaybackMetric`；Mac 继续使用诊断日志，字段口径已对齐。
 - 阶段 1：`kotlin-tv/shared` KMP 模块已建立，清晰度、缓冲、预热、错误和指标契约有 commonTest；TV、Mac 辅助服务和 Swift 已接入。
 - 阶段 2：TV `DefaultLoadControl` 改由共享策略生成，HLS 增加 512 MB 缓存；Mac 新增 `PlaybackCoordinator` 并链接静态 `PlaybackShared.framework`。
-- 阶段 3：`AVAssetResourceLoader` 解密链路尚未启用；本地 Range 代理仍是默认路径，需用加密样本单独验收后再切换。
+- 阶段 3：已加入 `AVAssetResourceLoader` 实验实现（`macResourceLoader` 开关，默认关闭）；仍需用加密样本对比首帧、seek 和取消行为，通过后再切换。
 - 阶段 4：播放网关/CDN 是可选层，当前未引入，避免在没有自有授权片源时增加一跳。
 
 ## 1. 现状判断

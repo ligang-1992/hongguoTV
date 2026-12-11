@@ -192,12 +192,13 @@ Mac 与 TV 版本号独立。例如 TV 0.1.2 与 Mac 0.3.0 可以同时存在；
 - TV 伴机 HLS 增加 512 MB LRU 磁盘缓存；加密 MP4 不透明缓存解密后的明文，继续使用内存前缀和本地解密链路。
 - Mac 新增 `PlaybackCoordinator`，通过静态 `PlaybackShared.framework` 读取共享缓冲/直连策略；辅助服务的预热槽上限和 10 分钟 TTL 也改读共享常量。
 - KMP 框架以静态库链接进 Mac 可执行文件，不增加应用内动态框架；构建脚本先编译 `PlaybackShared.framework` 再链接 Swift。
+- 增加 `AVAssetResourceLoader` 解密桥实验，默认关闭；可用 `defaults write io.github.tsukiyo_zero.guoyingtv macResourceLoader -bool YES` 开启，验证前不要作为默认路径。
 - 新增 KMP `jvmTest` 和 Swift 策略回归；真实联网首帧、TV 缓存命中和 Mac 直连兼容性仍待人工验收，未发布至 mac-stable。
 
 ## 发布版本约定
 
-正式发布才递增对外版本号；当前正式版 0.3.0，下一正式版为 0.3.1。此前标为 0.3.1～0.3.14 的本地包均为调试构建，不是正式发布。后续调试保留计划发布版本号，以递增 CFBundleVersion 区分（当前 build 31）。
+正式发布才递增对外版本号；当前正式版 0.3.0，下一正式版为 0.3.1。此前标为 0.3.1～0.3.14 的本地包均为调试构建，不是正式发布。后续调试保留计划发布版本号，以递增 CFBundleVersion 区分（当前 build 32）。
 
-本次调试（build 31）完成 KMP 共享播放策略、TV 缓冲参数统一、HLS 缓存和 Mac 静态框架接入；待人工验收后发布。
+本次调试（build 32）完成 KMP 共享播放策略、TV 缓冲参数统一、HLS 缓存、Mac 静态框架接入和 AVAssetResourceLoader 实验；待人工验收后发布。
 
 共享弹幕核心补充：时间轴读取现复用匿名注册会话及一致版本的完整请求签名，正文参与签名；TV 接入相邻时间段游标。Mac 的原有四参数调用保持兼容，但 Mac UI 本轮未改动、未重新构建或做画面验收，不将 TV 样本验证等同于 Mac 验收。
